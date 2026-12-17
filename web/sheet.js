@@ -1,4 +1,5 @@
 import {visible,clamp} from './layout.js'
+import {objectId,override} from './objects.js'
 import {appendRows,validate,kindOf,kinds,changeKind} from './project.js'
 const $=s=>document.querySelector(s)
 const base=[['kind','类型',112],['label','样品名称',143],['template','模板',115],['primer','引物',126],['expected_bp','预期 bp',88],['group','分组',120],['color','颜色',84]]
@@ -28,7 +29,7 @@ function adapt(c,bg){
 }
 
 export function createSheet(api){
- const {get,esc,toast,preview,checkpoint,change,select,history,ink,theme}=api
+ const {stored,saveLocal,get,esc,toast,preview,checkpoint,change,select,history,ink,theme}=api
  const dock=$('#dock'),wrap=$('#gridWrap'),grid=$('#sheet'),palette=$('#palette')
  const ls=()=>visible(get())
  let anchor=[0,1],end=[0,1],mode='cell',cols=base.slice(),drag,editor,choice,tracked
@@ -274,12 +275,19 @@ export function createSheet(api){
   const lanes=targets()
   if(!lanes.length)return
   const bg=theme().canvas,first=lanes[0]
+  const past=stored('customColors',[])
+  const recent=Array.isArray(past)?past.filter(c=>/^#[0-9a-f]{6}$/i.test(c)).slice(0,6):[]
+  const [,start,,stop]=range()
+  const fields=cols.slice(start,stop+1).map(c=>c[0]).filter(k=>!['color','kind'].includes(k))
+  const specific=mode!=='row'&&fields.length>0&&stop-start+1===fields.length
+  const id=(l,k)=>objectId(k,k==='group'?l.group:l.id)
   choice??=luminance(bg)>.5?'Nature-inspired':'Studio Premium'
   const group=first.group&&first.role!=='ladder'
   palette.hidden=false
   palette.innerHTML='<div class="row"><strong>标注配色</strong><button id="leaveColor">✕</button></div><select id="scheme">'+Object.keys(palettes).map(k=>'<option>'+k+'</option>').join('')+'</select><div id="chips"></div>'+
    '<div class="row"><input id="customColor" aria-label="自定义颜色" type="color"><input id="hex" maxlength="7" aria-label="HEX"><button id="useHex">设置</button></div>'+
-   '<select id="scope"><option value="row">'+(lanes.length>1?'所选 '+lanes.length+' 道':'当前泳道')+'</option><option value="group" '+(group?'':'disabled')+'>整个分组 '+esc(first.group||'')+'</option></select>'+
+   (recent.length?'<div id="recentColors" title="最近的自定义色">'+recent.map(c=>'<button data-value="'+c+'" style="background:'+c+'" title="'+c+'"></button>').join('')+'</div>':'')+
+   '<select id="scope">'+(specific?'<option value="cell">仅选中文字</option><option value="type">同类信息</option>':'')+'<option value="row">'+(lanes.length>1?'所选 '+lanes.length+' 道':'当前泳道')+'</option><option value="group" '+(group?'':'disabled')+'>整个分组 '+esc(first.group||'')+'</option><option value="figure">整张图件</option></select>'+
    '<p id="contrast"></p><div class="pair"><button id="resetInk" class="outline">恢复默认</button><button id="allInk" class="accent">整套应用</button></div>'
   const scheme=$('#scheme'),hex=$('#hex'),native=$('#customColor'),chips=$('#chips')
   function display(c){
@@ -290,16 +298,17 @@ export function createSheet(api){
    choice=scheme.value
    chips.innerHTML=palettes[choice].map(c=>choice==='Monochrome'?adapt(c,bg):c).map(c=>'<button title="'+c+'" style="background:'+c+'" data-ink="'+c+'"></button>').join('')
   }
-  scheme.value=choice;show();scheme.onchange=show;display(ink(first))
+  scheme.value=choice;show();scheme.onchange=show;display(specific?get().objectStyles?.[id(first,fields[0])]?.fill||ink(first):ink(first))
   function paint(c,all=false){
    if(c&&!/^#[a-f0-9]{6}$/i.test(c))return toast('请输入 #RRGGBB')
-   const groupMode=$('#scope').value==='group'
+   const scope=$('#scope').value,groupMode=scope==='group'
    const scale=palettes[choice].map(v=>adapt(v,bg))
    palette.hidden=true
    change(()=>{
     const d=get()
     d.groupColors??={}
     if(all){
+     d.autoPalette={}
      const groups=new Map()
      for(const l of visible(d)){
       if(l.role==='ladder')continue
@@ -307,19 +316,36 @@ export function createSheet(api){
       if(!groups.has(k))groups.set(k,scale[groups.size%scale.length])
       if(l.group){d.groupColors['g:'+l.group]=groups.get(k);l.color=''}
       else l.color=groups.get(k)
+      d.autoPalette[l.group?'g:'+l.group:'l:'+l.id]=groups.get(k)
      }
+    }else if(scope==='cell'||scope==='type'){
+     for(const l of lanes)for(const k of fields){
+      if(k==='group'&&!l.group)continue
+      override(d,id(l,k),{fill:c||null},scope==='type')
+     }
+    }else if(scope==='figure'){
+     d.figureColor=c
     }else if(groupMode){
      const k='g:'+first.group
+     if(d.autoPalette)delete d.autoPalette[k]
      if(c)d.groupColors[k]=c;else delete d.groupColors[k]
      for(const l of d.lanes)if(l.group===first.group&&l.role!=='ladder')l.color=''
-    }else for(const l of lanes)l.color=c
+    }else for(const l of lanes){
+     if(d.autoPalette)delete d.autoPalette['l:'+l.id]
+     l.color=c
+    }
    })
    if(c&&poorContrast(c,bg))toast('文字与背景对比偏低，建议换色')
    wrap.focus({preventScroll:true})
   }
-  $('#useHex').onclick=()=>paint(hex.value)
-  hex.onkeydown=e=>{if(e.key==='Enter')paint(hex.value)}
-  native.oninput=()=>display(native.value);native.onchange=()=>paint(native.value)
+  function custom(c){
+   if(/^#[a-f0-9]{6}$/i.test(c))try{saveLocal('customColors',[c,...recent.filter(v=>v!==c)].slice(0,6))}catch{}
+   paint(c)
+  }
+  if(recent.length)$('#recentColors').onclick=e=>{if(e.target.dataset.value)paint(e.target.dataset.value)}
+  $('#useHex').onclick=()=>custom(hex.value)
+  hex.onkeydown=e=>{if(e.key==='Enter')custom(hex.value)}
+  native.oninput=()=>display(native.value);native.onchange=()=>custom(native.value)
   chips.onclick=e=>{if(e.target.dataset.ink)paint(e.target.dataset.ink)}
   $('#allInk').onclick=()=>paint('',true)
   $('#resetInk').onclick=()=>paint('')
@@ -339,14 +365,15 @@ export function createSheet(api){
   const before=theme().canvas
   const map=new Map(Object.values(palettes).flat().map(c=>[adapt(c,before),adapt(c,bg)]))
   let warn=false
-  const adjust=c=>{
-   const next=map.get(c)||c
+  const auto=get().autoPalette||{}
+  const adjust=(k,c)=>{
+   const next=auto[k]===c?(auto[k]=map.get(c)||c):c
    if(next&&poorContrast(next,bg))warn=true
    return next
   }
-  for(const l of get().lanes)if(l.color)l.color=adjust(l.color)
+  for(const l of get().lanes)if(l.color)l.color=adjust('l:'+l.id,l.color)
   const groups=get().groupColors||{}
-  for(const k in groups)groups[k]=adjust(groups[k])
+  for(const k in groups)groups[k]=adjust(k,groups[k])
   choice=null
   if(warn)toast('部分自定义颜色与背景对比偏低，请核对')
  }

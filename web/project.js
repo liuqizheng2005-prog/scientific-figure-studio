@@ -1,3 +1,4 @@
+import {validateStyles} from './objects.js'
 import {visible,clamp} from './layout.js'
 export const uid=()=>crypto.randomUUID().slice(0,10)
 export const lane=(x,label,width=70)=>({id:uid(),label,x,width,role:'sample',ticks:[],bands:[]})
@@ -10,6 +11,7 @@ export function blank(meta,filename){
 }
 export function candidates(d,result){
  const [x,y]=d.crop
+ d.axisBase=d.rotation;d.horizontal=false
  d.lanes=result.lanes.slice(0,120).map((c,i)=>{
   const marker=c.possible_marker
   const l=lane(c.oriented_x_px+x,marker?'M?':'L'+(i+1),c.oriented_span_px[1]-c.oriented_span_px[0])
@@ -38,12 +40,12 @@ export function saveProject(d,asset,scene,version){
     panel.groups.at(-1).lanes.push(l.id)
   }
   previous=l.group
-  for(const b of l.ticks)if(b.y>=y0&&b.y<y1)panel.ladder_ticks.push({lane:l.id,y:b.y,...(b.bp?{bp:Number(b.bp)}:{label:'?'})})
+  for(const b of l.ticks)if((b.x??l.x)>=x0&&(b.x??l.x)<x1&&b.y>=y0&&b.y<y1)panel.ladder_ticks.push({lane:l.id,y:b.y,...(b.bp?{bp:Number(b.bp)}:{label:'?'})})
  }
  const [w,h]=asset.meta.source_size_px,s=scene.scale
  return {schema_version:1,studio_version:version,data_kind:d.sim?'simulated':'experimental',
   panels:[panel],appearance:{style:d.style,font:d.font},export:{formats:['png','svg','pdf'],dpi:d.dpi},
-  original:asset.original,editor:d,scene,
+  original:asset.original,editor:d,scene:{w:scene.w,h:scene.h,image:scene.image,items:scene.items,background:scene.background,scale:scene.scale},
   processing:{source:asset.meta,origin:'EXIF-normalized, rotated, before crop. Top left pixel edges.',
     rotation_matrix:frame([w,h],d.rotation).matrix,
     original_angle:0,rotation_clockwise:d.rotation,center:[w/2,h/2],crop:[...d.crop],
@@ -58,7 +60,7 @@ export function restore(p,asset,settings){
  if(a.image?.levels||a.image?.display==='grayscale'||a.expected?.length||a.groups?.some(g=>g.level>1))throw Error('旧项目包含特殊显示、旧长度字段或多层括号，请用原 CLI 打开')
  const d=blank(asset.meta,asset.name)
  if(p.editor){
-   if(Object.hasOwn(p.editor,'__proto__')||!['0.1.0','0.1.1',settings.version].includes(p.studio_version))throw Error('不支持此 Studio 版本')
+   if(Object.hasOwn(p.editor,'__proto__')||!['0.1.0','0.1.1','0.1.2',settings.version].includes(p.studio_version))throw Error('不支持此 Studio 版本')
    Object.assign(d,p.editor)
  }else{
    d.title=a.title||d.title
@@ -86,18 +88,19 @@ export function restore(p,asset,settings){
  return d
 }
 export function validate(d){
+ validateStyles(d)
  if(d.lanes.length>120||d.notes.length>100)throw Error('标注数量超出单面板范围')
  if(Object.values(d.groupColors||{}).some(c=>!/^#[0-9a-f]{6}$/i.test(c)))throw Error('分组颜色无效')
  const ids=new Set()
  if(d.notes.some(n=>!Number.isFinite(n.x)||!Number.isFinite(n.y)||!Number.isFinite(n.size)||!/^#[0-9a-f]{6}$/i.test(n.color)))throw Error('文字参数无效')
  for(const l of d.lanes){
-  if(typeof l.id!=='string'||!l.id||ids.has(l.id)||![l.width,l.x].every(Number.isFinite)||l.width<=0||!Array.isArray(l.ticks))throw Error('请检查泳道 ID 和位置，ID 不能重复')
+  if((l.y!=null&&!Number.isFinite(l.y))||typeof l.id!=='string'||!l.id||ids.has(l.id)||![l.width,l.x].every(Number.isFinite)||l.width<=0||!Array.isArray(l.ticks))throw Error('请检查泳道 ID 和位置，ID 不能重复')
   ids.add(l.id)
   if(l.color&&!/^#[0-9a-f]{6}$/i.test(l.color))throw Error('颜色请用 #RRGGBB')
   if(l.expected_bp&&!/^[1-9]\d*$/.test(l.expected_bp))throw Error('预期值请填正整数或留空')
   if(!['sample','ladder'].includes(l.role)||l.ticks.length>150)throw Error('请检查 Marker 数量')
   if(l.ticks.length){
-    for(const b of l.ticks)if(!Number.isFinite(b.y)||(b.bp&&!/^[1-9]\d*$/.test(b.bp)))throw Error('请检查 Marker 位置与 bp 数值')
+    for(const b of l.ticks)if((b.x!=null&&!Number.isFinite(b.x))||!Number.isFinite(b.y)||(b.bp&&!/^[1-9]\d*$/.test(b.bp)))throw Error('请检查 Marker 位置与 bp 数值')
   }
  }
 }
@@ -107,7 +110,7 @@ export function changeKind(l,k){
  if(kindOf(l)===k)return
  if(k==='ladder'){
   l.sampleLabel=l.label;l.label='M';l.role='ladder';l.pendingMarker=false
-  l.ticks=l.previousTicks||(l.bands||[]).map(y=>({id:uid(),y,bp:'',auto:true}))
+  l.ticks=l.previousTicks||(l.bands||[]).map((y,i)=>({id:uid(),y,x:l.bandPoints?.[i]?.[0]??l.x,bp:'',auto:true}))
   delete l.previousTicks
   l.sampleColor=l.color;l.color=''
  }else{
@@ -120,6 +123,7 @@ export function changeKind(l,k){
  l.kind=k
 }
 export function appendRows(d,n){
+ if(d.horizontal)throw Error('新增泳道前请将泳道转回竖向')
  const ls=visible(d),end=d.crop[2],start=ls.at(-1)?.x??d.crop[0]
  if(n+d.lanes.length>120||end-start<n)throw Error('右侧空间不足或超过 120 道，请改用画布补道')
  const step=(end-start)/(n+1)
@@ -132,4 +136,71 @@ export function frame([w,h],degrees){
  const a=degrees*Math.PI/180,c=+Math.cos(a).toFixed(14),s=+Math.sin(a).toFixed(14)
  const W=Math.ceil(Math.abs(w*c)+Math.abs(h*s)),H=Math.ceil(Math.abs(w*s)+Math.abs(h*c))
  return {w:W,h:H,matrix:[c,-s,(W-w*c+h*s)/2,s,c,(H-w*s-h*c)/2]}
+}
+
+// Anchors use pixel edges in the expanded, oriented image (before crop).
+// Pass through original space so repeated changes never round or resample anchors.
+export const mapPoint=([a,b,c,e,g,i],[x,y])=>[a*x+b*y+c,e*x+g*y+i]
+export function inverse([a,b,c,e,g,i]){
+ const det=a*g-b*e
+ return [g/det,-b/det,(b*i-g*c)/det,-e/det,a/det,(e*c-a*i)/det]
+}
+const corners=([a,b,c,f])=>[[a,b],[c,b],[c,f],[a,f]]
+function bounds(pts,w,h){
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1])
+ return [Math.max(0,Math.floor(Math.min(...xs)+1e-7)),Math.max(0,Math.floor(Math.min(...ys)+1e-7)),
+  Math.min(w,Math.ceil(Math.max(...xs)-1e-7)),Math.min(h,Math.ceil(Math.max(...ys)-1e-7))]
+}
+export function transformed(state,size,rotation,reset=false,reference=null){
+ const d=structuredClone(state),before=frame(size,d.rotation),after=frame(size,rotation)
+ const back=inverse(before.matrix),raw=p=>mapPoint(back,p),project=p=>mapPoint(after.matrix,p)
+ const move=p=>project(raw(p)).map(v=>Math.round(v*1e9)/1e9)
+ const mid=(d.crop[1]+d.crop[3])/2
+ if(!d.cropSource&&String(d.crop)!==String([0,0,before.w,before.h]))d.cropSource=corners(d.crop).map(raw)
+ if(reset)delete d.cropSource
+ d.crop=d.cropSource?bounds(d.cropSource.map(project),after.w,after.h):[0,0,after.w,after.h]
+ function anchor(item,x,y){
+  const pt=item.sourcePoint
+  const projected=pt&&projectBack(pt)
+  if(!projected||Math.hypot(projected[0]-x,projected[1]-y)>1e-6)item.sourcePoint=raw([x,y])
+  ;[item.x,item.y]=project(item.sourcePoint).map(v=>Math.round(v*1e9)/1e9)
+ }
+ const projectBack=p=>mapPoint(before.matrix,p)
+ if(d.lanes.length)d.axisBase??=d.rotation
+ const direction=angle=>{
+  const a=(angle-d.axisBase)*Math.PI/180
+  return Math.sign(Math.abs(Math.sin(a))>Math.SQRT1_2?-Math.sin(a):Math.cos(a))
+ }
+ const flipped=direction(d.rotation)!==direction(rotation)
+ d.horizontal=d.lanes.length>0&&Math.abs(Math.sin((rotation-d.axisBase)*Math.PI/180))>Math.SQRT1_2
+ for(const l of d.lanes){
+  const x=l.x
+  if(flipped&&(l.role==='ladder'||l.previousTicks))l.direction=-(l.direction||1)
+  // Only supply missing X from measured inliers at the user's exact Y.
+  const points=reference?.tracks?.find(m=>m.id===l.id)?.points||[]
+  for(const t of [...l.ticks,...(l.previousTicks||[])]){
+   const match=points.find(p=>Math.abs(p[1]+reference.crop[1]-t.y)<1e-5)
+   anchor(t,t.x??(match?match[0]+reference.crop[0]:x),t.y)
+  }
+  l.bandPoints=(l.bandPoints||l.bands.map(y=>[x,y])).map(move)
+  l.bands=l.bandPoints.map(p=>p[1])
+  anchor(l,x,l.y??mid)
+  const scan=l.lastScan
+  if(scan?.roi){
+   scan.roiSource??=corners(scan.roi).map(raw)
+   scan.roi=bounds(scan.roiSource.map(project),after.w,after.h)
+   scan.rotation=rotation;scan.x=l.x;scan.crop=d.crop.slice()
+  }
+ }
+ for(const n of d.notes)anchor(n,n.x,n.y)
+ d.rotation=rotation;d.suggestion=null
+ d.log.push({operation:'rotate',from:state.rotation,to:rotation,center:size.map(v=>v/2),
+  matrix:after.matrix,interpolation:rotation%90?'bicubic':'exact',crop:d.crop.slice()})
+ return d
+}
+export function outsideCount(d){
+ const [x,y,r,b]=d.crop
+ const outside=(a,c)=>a<x||a>=r||c<y||c>=b
+ return d.notes.filter(n=>outside(n.x,n.y)).length+d.lanes.reduce((sum,l)=>sum+
+  +(d.horizontal?l.y<y||l.y>=b:l.x<x||l.x>=r)+l.ticks.filter(t=>outside(t.x??l.x,t.y)).length,0)
 }

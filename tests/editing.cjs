@@ -42,7 +42,7 @@ const temp=k=>path.join(dir,k)
   },[type,text])
   if(fs.existsSync(temp('previous.json'))){
    await load('#project','previous.json');await save('save','migrated.json')
-   assert.equal(read('migrated.json').studio_version,'0.1.2')
+   assert.equal(read('migrated.json').studio_version,'0.1.3')
    assert.deepEqual(read('migrated.json').editor.lanes,read('previous.json').editor.lanes)
    console.log('legacy 0.1.1 migrated')
    await click('new');await click('example');await done()

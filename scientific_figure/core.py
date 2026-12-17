@@ -18,7 +18,7 @@ from matplotlib import pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib import font_manager
 
-VERSION = '0.1.2'
+VERSION = '0.1.3'
 LOCK = Lock()
 THEMES = json.loads((ROOT/'assets/gel-styles.json').read_text())
 FONTS = {f.name for f in font_manager.fontManager.ttflist}
@@ -86,12 +86,13 @@ def color(s):
 
 def export(project, fmt='svg'):
     """Return bytes. Replays the reviewed Studio snapshot without re-detecting."""
-    if fmt not in ('png','svg','pdf') or project.get('studio_version') not in ('0.1.0', '0.1.1', VERSION):
+    if fmt not in ('png','svg','pdf') or project.get('studio_version') not in ('0.1.0', '0.1.1', '0.1.2', VERSION):
         raise ValueError('不支持的格式或版本')
-    if project.get('studio_version')==VERSION:
+    if project.get('studio_version') in ('0.1.2', VERSION):
         editor=project['editor']
-        x0,_,x1,_=editor['crop']
-        if not editor['reviewed'] or any(l.get('pendingMarker') and x0<=l['x']<x1 for l in editor['lanes']):
+        axis=int(bool(editor.get('horizontal')))
+        x0,x1=editor['crop'][axis::2]
+        if not editor['reviewed'] or any(l.get('pendingMarker') and x0<=l['y' if axis else 'x']<x1 for l in editor['lanes']):
             raise ValueError('请先复核泳道和 Marker 候选')
     raw=project_image(project)
     panel,=project['panels']
@@ -116,7 +117,8 @@ def export(project, fmt='svg'):
     if project['data_kind']=='simulated' and not any(o.get('role')=='title' and o.get('text')=='SIMULATED' for o in items):
         raise ValueError('缺少模拟标识')
     font=project['appearance']['font']
-    if font not in ('Arial','DejaVu Sans','Times New Roman','Helvetica','Verdana'):
+    fonts=('Arial','DejaVu Sans','Times New Roman','Helvetica','Verdana')
+    if font not in fonts:
         raise ValueError('字体不受支持')
     family=[font if font in FONTS else 'DejaVu Sans']
     if CJK:
@@ -138,15 +140,23 @@ def export(project, fmt='svg'):
                     text=o['text']
                     if len(text)>250 or '\n' in text:
                         raise ValueError('请使用短标签')
+                    face=o.get('font',font)
+                    if face not in fonts:
+                        raise ValueError('对象字体不受支持')
+                    families=[face if face in FONTS else 'DejaVu Sans']+([CJK] if CJK else [])
                     fig.text(number(o['x'],0,w)/w,1-number(o['y'],0,h)/h,text,
                              ha=o['align'],va='center',color=ink,weight='bold' if o['bold'] else 'normal',
-                             fontsize=number(o['size'],1,70),gid=gid)
+                             fontsize=number(o['size'],1,70),family=families,
+                             fontstyle='italic' if o.get('italic') else 'normal',gid=gid)
                 else:
                     if len(o['points'])>8:
                         raise ValueError('无效引导线')
                     xs,ys=zip(*o['points'])
+                    pattern=o.get('dash','solid')
+                    if pattern not in ('solid','dotted','dashed'):
+                        raise ValueError('线型不受支持')
                     fig.add_artist(Line2D([number(x,0,w)/w for x in xs],[1-number(y,0,h)/h for y in ys],
-                                   transform=fig.transFigure,solid_capstyle='butt',lw=number(o['lw'],.1,3),color=ink,gid=gid))
+                                   linestyle=pattern,transform=fig.transFigure,solid_capstyle='butt',lw=number(o['lw'],.1,3),color=ink,gid=gid))
             out=Path(temp)
             result=figure.save_exports(out,[fmt],fig,dpi,'gel',gel=True)
             figure.verify_exports(out,[fmt],fig,dpi,'gel',svg_result=result)

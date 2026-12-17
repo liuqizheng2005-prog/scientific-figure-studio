@@ -61,6 +61,12 @@ class Local(BaseHTTPRequestHandler):
                     result=inspect_image(raw,float(q.get('r',['0'])[0]),json.loads(q.get('crop',['null'])[0]),q.get('detect')!=['0'],int(q.get('count',[0])[0]),json.loads(q.get('spec',['null'])[0]))
                     result['ms']=round(1000*(time.perf_counter()-start))
                     return self.send(result)
+                if path.path=='/alignment':
+                    from base64 import b64decode
+                    from scientific_figure.alignment import references
+                    job=json.loads(raw)
+                    return self.send(references(b64decode(job['original'],validate=True),
+                                                job['rotation'],job['crop'],job['lanes']))
                 if path.path=='/lane':
                     from scientific_figure.localize import lane_profile
                     return self.send(lane_profile(raw, json.loads(q['options'][0])))

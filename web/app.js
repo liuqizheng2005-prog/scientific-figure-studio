@@ -1,7 +1,9 @@
+import {showAlignment} from './straighten.js'
 import {icon} from './icons.js'
-import {layout,visible,clamp} from './layout.js'
+import {names,lines,override,kindOfObject,panel,renameGroup} from './objects.js'
+import {layout,visible,clamp,axis} from './layout.js'
 import {createSheet,poorContrast} from './sheet.js'
-import {frame,uid,lane,fields,kinds,kindOf,changeKind,blank,candidates,saveProject,restore,validate} from './project.js'
+import {frame,transformed,outsideCount,uid,lane,fields,kinds,kindOf,changeKind,blank,candidates,saveProject,restore,validate} from './project.js'
 const $=s=>document.querySelector(s)
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(act,label,cls='outline')=>'<button class="'+cls+'" data-do="'+act+'">'+label+'</button>'
@@ -11,6 +13,7 @@ const settings=await fetch('/settings').then(r=>r.json())
 document.title+=' · v'+settings.version
 const board=$('#board'),paper=$('#paper'),modal=$('#modal')
 let d,asset,scene,selected='',tool='select',zoom=1,dx=0,dy=0,drag,tab='properties',guides=false,dirty=false,busy=false,toastTimer,saveTimer,pending
+let chosen=[],styleScope='object'
 let undo=[],redo=[],cache=new Map(),editing=null,groupStart=null
 const tools={select:'选择',lane:'泳道',marker:'Marker',group:'括号',text:'文字',pan:'移动',zoom:'缩放'}
 $('#tools').innerHTML=Object.entries(tools).map(([k,v])=>(k==='pan'?'<hr>':'')+'<button data-tool="'+k+'">'+icon(k)+v+'</button>').join('')
@@ -53,7 +56,7 @@ async function load(blob,name,project=null){
   const pic=key===initial?r:await inspect(a,next.rotation,next.crop,false)
   layout(next,settings.styles[next.style])
   cache=new Map([[initial,r.preview],[key,pic.preview]])
-  asset=a;d=next;undo=[];redo=[];pending=null;editing=null
+  asset=a;d=next;chosen=[];undo=[];redo=[];pending=null;editing=null
   $('#photo').setAttribute('href',pic.preview)
   selected=d.sim&&d.lanes[2]?'l'+d.lanes[2].id:''
   tab='properties';zoom=1;dx=dy=0;setTool('select')
@@ -114,7 +117,7 @@ async function historyMove(from,to){
  if(!from.length)return
  const next=from.at(-1)
  if(keyFor(next)!==keyFor(d))await picture(next)
- to.push(d);d=from.pop();editing=null;dirty=true;selected='';setTool('select');refresh();autosave()
+ to.push(d);d=from.pop();editing=null;dirty=true;selected='';chosen=[];setTool('select');refresh();autosave()
 }
 function current(){
  const id=selected.slice(1),type=selected[0]
@@ -135,19 +138,29 @@ function draw(){
  }
  $('#bg').setAttribute('fill',t.canvas)
  $('#art').setAttribute('font-family',d.font+', sans-serif')
+ const dash=o=>o.dash==='dashed'?[3.7*o.lw,1.6*o.lw].join(' '):o.dash==='dotted'?[o.lw,1.65*o.lw].join(' '):'none'
  $('#art').innerHTML=scene.items.map(o=>o.text!==undefined?
-  '<text x="'+o.x+'" y="'+o.y+'" text-anchor="'+({left:'start',right:'end',center:'middle'})[o.align]+'" dominant-baseline="central" font-size="'+o.size+'" font-weight="'+(o.bold?700:400)+'" fill="'+esc(o.fill)+'">'+esc(o.text)+'</text>':
-  '<polyline fill="none" stroke="'+esc(o.fill)+'" stroke-width="'+o.lw+'" points="'+o.points.join(' ')+'"/>').join('')
+  '<text data-object="'+esc(o.oid)+'" font-family="'+esc(o.font||d.font)+', sans-serif" font-style="'+(o.italic?'italic':'normal')+'" x="'+o.x+'" y="'+o.y+'" text-anchor="'+({left:'start',right:'end',center:'middle'})[o.align]+'" dominant-baseline="central" font-size="'+o.size+'" font-weight="'+(o.bold?700:400)+'" fill="'+esc(o.fill)+'">'+esc(o.text)+'</text>':
+  '<polyline data-object="'+esc(o.oid)+'" stroke-dasharray="'+dash(o)+'" fill="none" stroke="'+esc(o.fill)+'" stroke-width="'+o.lw+'" points="'+o.points.join(' ')+'"/>').join('')
  const {l,type}=current(),S=scene.scale,X=n=>x+(n-d.crop[0])*S
  let ui=''
  for(const v of visible(d)){
+  if(d.horizontal){
+   const cy=y+(v.y-d.crop[1])*S,half=Math.min(v.width*S/2,cy-y,y+h-cy)
+   if(guides||v===l)ui+='<rect pointer-events="none" x="'+x+'" y="'+(cy-half)+'" width="'+w+'" height="'+2*half+'" fill="none" stroke="#55ede3" stroke-dasharray="4 3"/>'
+   continue
+  }
   const cx=X(v.x),a=Math.min(v.width*S/2,cx-x,x+w-cx),sel=v===l
   if(guides||sel||tool==='group')ui+='<rect x="'+(cx-a)+'" width="'+(2*a)+'" y="'+y+'" height="'+h+'" stroke="'+(sel?'#55ede3':'#a6c3dd')+'" fill="#5be3de" fill-opacity="'+(sel?.055:0)+'" stroke-width=".8" stroke-dasharray="4 3" pointer-events="none"/>'
   if(sel)ui+='<circle cx="'+cx+'" cy="'+y+'" r="3.4" fill="#55ede3" stroke="#142d3d" pointer-events="none"/>'
  }
  for(const q of scene.hits){
   const sel=selected===q.key
-  ui+='<rect data-key="'+esc(q.key)+'" x="'+q.x+'" y="'+q.y+'" width="'+q.w+'" height="'+q.h+'" fill="transparent" style="cursor:'+(q.key.startsWith('b')?'ns-resize':q.key.startsWith('l')?'ew-resize':'pointer')+'"/>'
+  const focused=chosen.includes(q.oid),kind=kindOfObject(q.oid)
+  const box=kind!=='guide'||tool==='select'?q:d.horizontal?{...q,h:8}:{...q,x:q.cx<x+w/2?q.x:q.x+q.w-8,w:8}
+  const cursor=lines.includes(kind)?'pointer':'text'
+  ui+='<rect data-key="'+esc(q.key)+'" data-oid="'+esc(q.oid)+'" x="'+box.x+'" y="'+box.y+'" width="'+box.w+'" height="'+box.h+'" fill="transparent" style="cursor:'+cursor+'"/>'
+  if(focused)ui+='<rect pointer-events="none" x="'+(q.x-1)+'" y="'+(q.y-.6)+'" width="'+(q.w+2)+'" height="'+(q.h+1.2)+'" rx="1" fill="#6990ff20" stroke="#809bff" stroke-width="1.7" vector-effect="non-scaling-stroke"/>'
   if(q.cy&&(sel||tool==='marker'||(l&&l.ticks.some(b=>'b'+b.id===q.key)))){
     ui+='<circle data-key="'+esc(q.key)+'" cx="'+q.cx+'" cy="'+q.cy+'" r="4" fill="#163544" fill-opacity=".45" stroke="'+(sel?'#ffd166':'#5aeee0')+'" style="cursor:ns-resize"/>'
     if(sel)ui+='<path d="M'+q.x+' '+q.cy+' H'+q.cx+'" stroke="#ffd166" stroke-width=".8" stroke-dasharray="2 2" pointer-events="none"/>'
@@ -160,6 +173,7 @@ function draw(){
  $('[data-do=undo]').disabled=!undo.length;$('[data-do=redo]').disabled=!redo.length
 }
 function refresh(focus=false){
+ if(!selected)chosen=[]
  $('#name').value=d.name
  $('#filename').textContent=asset.name
  $('#kind').textContent=d.sim?'模拟示例':'本地图像'
@@ -186,16 +200,22 @@ function props(){
  const {type,l,b,n}=current(),ls=visible(d),style=settings.styles[d.style]
  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.do===tab))
  const list=(key,label)=>'<div class="row"><button data-pick="'+esc(key)+'">'+esc(label)+'</button>'+btn('del:'+esc(key),icon('trash'),'')+'</div>'
+ const focused=scene.objects.find(o=>o.id===chosen.at(-1)&&o.key===selected)
  if(tab==='layers'){
-  $('#props').innerHTML=block('<h3>标注对象</h3>'+list('title',d.title)+ls.map(v=>list('l'+v.id,v.label||'泳道 '+(ls.indexOf(v)+1))+v.ticks.map(t=>list('b'+t.id,'↳ ' +esc(t.bp||'?')+' bp')).join('')).join('')+d.notes.map(v=>list('n'+v.id,v.text)).join(''))+block('<h3>原始胶图 · 已锁定</h3><p>删除仅移除标注。源图不会被覆盖。</p>')
+  const hidden=scene.objects.filter(o=>o.style.hidden)
+  $('#props').innerHTML=(hidden.length?block('<h3>已隐藏 · 点击编辑</h3>'+hidden.map(o=>'<button class="outline" data-hidden="'+esc(o.id)+'">'+names[o.kind]+' '+esc(d.lanes.find(v=>'l'+v.id===o.key)?.label||'')+'</button>').join('')):'')+block('<h3>标注对象</h3>'+list('title',d.title)+ls.map(v=>list('l'+v.id,v.label||'泳道 '+(ls.indexOf(v)+1))+v.ticks.map(t=>list('b'+t.id,'↳ ' +esc(t.bp||'?')+' bp')).join('')).join('')+d.notes.map(v=>list('n'+v.id,v.text)).join(''))+block('<h3>原始胶图 · 已锁定</h3><p>删除仅移除标注。源图不会被覆盖。</p>')
   return
  }
- const del='<div class="spacer"></div>'+btn('delete',icon('trash'),'danger')
- let body=block('<h3>图件样式</h3><div class="flex"><span class="styleDot" style="background:'+style.canvas+'"></span><select class="selectstyle" data-field="d.style">'+opts(Object.entries(settings.styles).map(([k,v])=>[k,v.name]),d.style)+'</select></div>')
+ const del='<div class="spacer"></div>'+btn('delete',focused?(b?'删除刻度':n?'删除文字':type==='g'?'解除分组':'删除整道'):icon('trash'),'danger')
+ let body=(focused?panel(styleScope==='type'?{...focused,style:focused.typeStyle}:focused,chosen.length,styleScope,esc,opts):'')+block('<h3>图件样式</h3><div class="flex"><span class="styleDot" style="background:'+style.canvas+'"></span><select class="selectstyle" data-field="d.style">'+opts(Object.entries(settings.styles).map(([k,v])=>[k,v.name]),d.style)+'</select></div>')
  if(!d.reviewed){
   const s=d.suggestion||{}
   body+=block('<h3>候选待核对</h3><p>'+ls.length+' 条泳道 · '+(s.rotation==null?'方向不确定':s.rotation?'建议顺时针 '+esc(s.rotation)+'°':'请核对方向')+'。低置信度 '+ls.filter(l=>l.low).length+' 条，弱信号、空道可能漏检。'+(s.flags?.length?'请留意反光、过曝或融合条带。':'')+'</p>'+('<p>先核对方向与倾角，再裁剪、定位。M? 须单独确认。</p>')+wide('review','已核对候选位置'))
  }
+ const outside=outsideCount(d)
+ if(outside)body+=block('<p class="warn">'+outside+' 项标注位于裁剪范围外，已保留。恢复裁剪可找回。</p>'+wide('uncrop','恢复裁剪'))
+ if(scene.objects.some(o=>!o.style.hidden&&o.kind!=='note'&&poorContrast(o.style.fill,style.canvas)))
+  body+=block('<p class="warn">部分标注与背景对比偏低，请核对配色。</p>')
  if(scene.warnings.length)body+=block('<p class="warn">'+scene.warnings.join(' · ')+'</p>')
  if(n){
   body+=block('<h3>文字标注'+del+'</h3><div class="stack">'+input('n.text','文字',n.text)+input('n.size','字号 (pt)',n.size,'number','min="4" max="48"')+input('n.color','颜色',n.color,'color')+'</div>')
@@ -207,9 +227,8 @@ function props(){
   const colors=[...new Set([...style.groups,'#E8C589','#9AC6BA','#A2C5E6','#D6ABDD','#EE9986',style.text])].slice(0,6)
   body+=block('<h3>泳道 '+String(ls.indexOf(l)+1).padStart(2,'0')+' <span class="tag">'+(marker?(l.pendingMarker?'M? 待确认':'Marker 已指定'):l.low&&!d.reviewed?'低置信度':'样品')+'</span>'+del+'</h3><div class="form">'+input('l.label','样品名称',l.label)+select('l.kind','泳道类型',kinds,kindOf(l))+
   (!marker?input('l.template','模板',l.template)+input('l.primer','引物组合',l.primer)+input('l.expected_bp','预期长度 (bp)',l.expected_bp,'number','min="1"')+input('l.group','分组',l.group)+input('l.condition','实验条件',l.condition)+input('l.replicate','重复编号',l.replicate):'')+
-  input('l.x','中心 X (px)',round(l.x),'number','min="'+d.crop[0]+'" max="'+(d.crop[2]-.1)+'" step="0.1"')+input('l.width','宽度 (px)',round(l.width),'number','min="1" max="'+(d.crop[2]-d.crop[0])+'"')+
-  '<div class="full"><label>标签颜色</label><div class="swatches">'+colors.map(c=>'<button title="'+c+'" class="'+(c===laneColor?'chosen':'')+'" data-color="'+c+'" style="background:'+c+'"></button>').join('')+'<input type="color" aria-label="自定义颜色" data-field="l.color" value="'+esc(laneColor)+'"></div></div></div>')
-  if(poorContrast(laneColor,style.canvas))body+=block('<p class="warn">文字与背景对比偏低</p>')
+  (d.horizontal?input('l.y','中心 Y (px)',round(l.y),'number','min="'+d.crop[1]+'" max="'+(d.crop[3]-.1)+'" step="0.1"'):input('l.x','中心 X (px)',round(l.x),'number','min="'+d.crop[0]+'" max="'+(d.crop[2]-.1)+'" step="0.1"'))+input('l.width','宽度 (px)',round(l.width),'number','min="1" max="'+(d.crop[2]-d.crop[0])+'"')+
+  '<div class="full"><label>整道颜色 · 单独设置优先</label><div class="swatches">'+colors.map(c=>'<button title="'+c+'" class="'+(c===laneColor?'chosen':'')+'" data-color="'+c+'" style="background:'+c+'"></button>').join('')+'<input type="color" aria-label="自定义颜色" data-field="l.color" value="'+esc(laneColor)+'"></div></div></div>')
   if(!marker)body+=block('<div class="pair">'+btn('jump','居中定位')+btn('head','放大表头')+btn('enlarge','放大泳道')+btn('merge','合并相邻')+'</div>')
   if(marker){
    const preset=markers().findIndex(p=>l.marker&&p.name===l.marker.name&&String(p.bp)===String(l.marker.bp))
@@ -217,15 +236,15 @@ function props(){
     btn('assistant','识别与匹配条带','primary')+'<div class="pair">'+btn('library','管理规格')+btn('newMarker','新增规格')+'</div>'+
     (l.pendingMarker?btn('accept','确认这是 Marker'):'')+'</div>')
    body+=block('<h3>已有刻度 <span class="tag">'+l.ticks.length+' 个</span></h3><div class="stack">'+
-    (b?'<div class="pair">'+input('b.bp','长度 (bp)',b.bp,'number','min="1"')+input('b.y','位置 Y (px)',round(b.y),'number','step="0.1" min="'+d.crop[1]+'" max="'+(d.crop[3]-.1)+'"')+'</div>':'')+
+    (b?'<div class="pair">'+input('b.bp','长度 (bp)',b.bp,'number','min="1"')+(d.horizontal?input('b.x','位置 X (px)',round(b.x),'number','step="0.1" min="'+d.crop[0]+'" max="'+(d.crop[2]-.1)+'"'):input('b.y','位置 Y (px)',round(b.y),'number','step="0.1" min="'+d.crop[1]+'" max="'+(d.crop[3]-.1)+'"'))+'</div>':'')+
     '<p>单击数字或圆点可调整。未确认大小显示 ?。</p>'+
     btn('moreTick','＋ 点选实际条带')+(b?btn('removeBand','删除此刻度','danger'):'')+
-    l.ticks.slice().sort((a,b)=>a.y-b.y).map(t=>'<button class="'+(b===t?'on':'outline')+'" data-pick="b'+esc(t.id)+'">' +esc(t.bp||'?')+' bp　·　Y '+round(t.y)+'</button>').join('')+'</div>')
+    l.ticks.slice().sort((a,b)=>d.horizontal?a.x-b.x:a.y-b.y).map(t=>'<button class="'+(b===t?'on':'outline')+'" data-pick="b'+esc(t.id)+'">' +esc(t.bp||'?')+' bp　·　'+(d.horizontal?'X '+round(t.x):'Y '+round(t.y))+'</button>').join('')+'</div>')
   }
  }else{
   body+=block('<h3>图件信息</h3><div class="stack">'+input('d.title','实验标题',d.title)+'<p>选择泳道编辑样品，或用泳道表批量录入。画布上的虚线仅用于定位。</p>'+btn('table','编辑泳道表')+'</div>')
  }
- body+=block('<details '+(!l&&!n?'open':'')+'><summary>排版与字体</summary><div class="form"><div class="full">'+input('d.title','图件标题',d.title)+'</div>'+select('d.font','字体',['Arial','Helvetica','Verdana','Times New Roman','DejaVu Sans'].map(x=>[x,x]),d.font)+input('d.size','字号比例 (%)',d.size,'number','min="55" max="150"')+input('d.gap','行距 (pt)',d.gap,'number','min="0" max="12"')+input('d.bracket','括号高度',d.bracket,'number','min="1" max="12"')+'</div>'+wide('format','恢复样式默认值')+'</details>')
+ body+=block('<details '+(!l&&!n?'open':'')+'><summary>排版与字体</summary><div class="form"><div class="full">'+input('d.title','图件标题',d.title)+'</div>'+select('d.font','字体',['Arial','Helvetica','Verdana','Times New Roman','DejaVu Sans'].map(x=>[x,x]),d.font)+input('d.size','字号比例 (%)',d.size,'number','min="55" max="150"')+input('d.gap','行距 (pt)',d.gap,'number','min="0" max="12"')+input('d.bracket','括号高度',d.bracket,'number','min="1" max="12"')+'</div>'+wide('format','重置基础排版')+wide('resetStyles','恢复全部默认样式')+'</details>')
  body+=block('<p>原始胶图已锁定 · 仅编辑标注</p>'+wide('uncrop','重置裁剪'))
  $('#props').innerHTML=body
 }
@@ -241,16 +260,47 @@ function fieldEdit(el){
    if(v)v=clamp(+v,+el.min,+(el.max||1e9))
  }
  if(k==='group'&&type==='g'){
-   if(d.groupColors?.['g:'+l.group])d.groupColors['g:'+v]=d.groupColors['g:'+l.group]
+   renameGroup(d,l.group,v)
    for(const other of renaming)other.group=v
  }
  if(k==='kind'){changeKind(l,v);selected='l'+l.id}
  if(kind==='b')obj.auto=false
  if(key==='d.style')sheet.restyle(settings.styles[v].canvas)
+ if(key==='l.color'&&d.autoPalette)delete d.autoPalette['l:'+l.id]
+ if(k===axis(d)&&kind==='l')shiftLane(l,v-l[k])
  obj[k]=v;draw();sheet.sync(current().l?.id);autosave()
  if(el.tagName==='SELECT')props()
 }
-$('#props').oninput=e=>fieldEdit(e.target)
+$('#props').oninput=e=>{
+ const el=e.target,k=el.dataset.style
+ if(!k)return fieldEdit(el)
+ let value=el.type==='checkbox'?el.checked:el.value
+ if(el.type==='number'){
+  if(!value||+value<+el.min||+value>+el.max)return
+  value=+value
+ }
+ if(editing!==el){checkpoint();editing=el}
+ for(const id of chosen)override(d,id,{[k]:value},styleScope==='type')
+ draw();sheet.sync(current().l?.id);autosave()
+}
+$('#props').onchange=e=>{
+ if(e.target.id==='styleScope'){styleScope=e.target.value;props()}
+ else if(e.target.dataset.style==='hidden')props()
+}
+$('#props').onclick=e=>{
+ if(e.target.id==='resetObject')change(()=>{
+  for(const id of chosen){
+   if(styleScope==='type')for(const key of Object.keys(d.objectStyles||{})){
+    if(kindOfObject(key)===kindOfObject(id))override(d,key,null)
+   }
+   override(d,id,null,styleScope==='type')
+  }
+ })
+ if(e.target.dataset.hidden){
+  const obj=scene.objects.find(o=>o.id===e.target.dataset.hidden)
+  if(obj)pick(obj.key,obj.id)
+ }
+}
 $('#props').onfocusout=e=>{
  editing=null
  const el=e.target
@@ -274,28 +324,77 @@ function remove(){
   selected=b?'l'+l.id:''
  })
 }
-function pick(k){if(k!==selected)$('#props').scrollTop=0;selected=k;tab='properties';refresh(true)}
+function pick(k,id,extend=false){
+ const same=id&&extend&&chosen.length&&kindOfObject(chosen[0])===kindOfObject(id)
+ chosen=same?(chosen.includes(id)?chosen.filter(v=>v!==id):chosen.concat(id)):id?[id]:[]
+ styleScope='object'
+ if(k!==selected||id)$('#props').scrollTop=0
+ selected=scene.objects.find(o=>o.id===chosen.at(-1))?.key||k
+ tab='properties';refresh(true)
+}
+function shiftLane(l,delta){
+ const a=axis(d)
+ for(const t of [...l.ticks,...(l.previousTicks||[])])if(t[a]!=null)t[a]+=delta
+ for(const p of l.bandPoints||[])p[+!!d.horizontal]+=delta
+ l[a]+=delta
+}
+let lastClick
+function inline(id,box){
+ const obj=scene.objects.find(o=>o.id===id)
+ if(!obj||lines.includes(obj.kind))return
+ const {l,n,b}=current(),k=obj.kind
+ const target=k==='title'?d:k==='note'?n:k==='tick'?b:l
+ const field=k==='note'?'text':k==='tick'?'bp':k
+ if(!target)return
+ const input=document.createElement('input')
+ input.id='inlineText';input.value=target[field]??'';input.maxLength=100
+ const width=Math.min(380,Math.max(145,box.width+40))
+ Object.assign(input.style,{left:clamp(box.x+(box.width-width)/2,4,innerWidth-width-4)+'px',top:clamp(box.y+box.height/2-18,4,innerHeight-42)+'px',width:width+'px'})
+ document.body.append(input)
+ const old=target[field];let cancel=false
+ input.onkeydown=e=>{
+  e.stopPropagation()
+  if(e.key==='Escape'||e.key==='Enter'){cancel=e.key==='Escape';input.blur()}
+ }
+ input.onblur=()=>{
+  const text=input.value.trim();input.remove()
+  if(cancel||text===String(old??''))return
+  const numeric=['bp','expected_bp'].includes(field)
+  if(numeric&&text&&(!/^[1-9][0-9]*$/.test(text)||!Number.isSafeInteger(+text)))return toast('请填写正整数 bp 或留空')
+  change(()=>{
+   if(k==='group'){
+    renameGroup(d,old,text)
+    for(const lane of d.lanes)if(lane.group===old)lane.group=text
+    chosen=['group:'+text]
+   }else target[field]=numeric&&text?+text:text
+   if(b)b.auto=false
+  })
+ }
+ input.focus();input.select()
+}
 function point(e){
  const p=paper.createSVGPoint();p.x=e.clientX;p.y=e.clientY
  const q=p.matrixTransform(paper.getScreenCTM().inverse()),[x,y]=scene.image
  return {cx:q.x,cy:q.y,x:d.crop[0]+(q.x-x)/scene.scale,y:d.crop[1]+(q.y-y)/scene.scale}
 }
 function inside(p){const [a,b,c,f]=d.crop;return p.x>=a&&p.x<c&&p.y>=b&&p.y<f}
-function addTick(l,y){
+function addTick(l,y,x){
  if(l.role!=='ladder'){
    changeKind(l,'ladder');l.ticks=[]
  }
- const b={y,bp:'',id:uid()};l.ticks.push(b);selected='b'+b.id
+ const b={x,y,bp:'',id:uid()};l.ticks.push(b);selected='b'+b.id
 }
 board.onpointerdown=e=>{
+ $('#inlineText')?.blur()
  if(e.button!==0&&e.button!==1)return
  e.preventDefault()
- const p=point(e),on=inside(p),ls=visible(d),near=ls.toSorted((a,b)=>Math.abs(a.x-p.x)-Math.abs(b.x-p.x))[0]
+ const p=point(e),on=inside(p),ls=visible(d),coord=axis(d),near=ls.toSorted((a,b)=>Math.abs(a[coord]-p[coord])-Math.abs(b[coord]-p[coord]))[0]
  const hit=e.target.dataset.key
  
  let k=tool
  if(e.button===1||space)k='pan'
  if(k==='zoom'){magnify(e.altKey?.8:1.25,e);return}
+ if(d.horizontal&&['anchors','lane','marker'].includes(k))return toast('新增泳道或重检时，请先将泳道转为竖向')
  if(k==='anchors'){if(on)anchorClick(p.x);return}
  if(k==='lane'&&on){
   const l=lane(p.x,'L'+(ls.length+1),near?.width||Math.max(5,(d.crop[2]-d.crop[0])*.068))
@@ -309,7 +408,7 @@ board.onpointerdown=e=>{
    const l=current().l
    if(l?.role==='ladder'&&Math.abs(p.x-l.x)>l.width*.68)return toast('请在所选 Marker 泳道内点击，或先选择其他泳道')
    const v=l?.role==='ladder'?l:near&&Math.abs(near.x-p.x)<near.width*.65?near:lane(p.x,'M',(d.crop[2]-d.crop[0])*.06)
-   const act=()=>change(()=>{if(!d.lanes.includes(v))d.lanes.push(v);addTick(v,p.y);tab='properties'})
+   const act=()=>change(()=>{if(!d.lanes.includes(v))d.lanes.push(v);addTick(v,p.y,p.x);tab='properties'})
    if(v.role!=='ladder'&&d.lanes.includes(v))confirmBox('改为 Marker？','将隐藏该样品预期大小，并在点击位置添加刻度。',act)
    else act()
    return
@@ -325,8 +424,14 @@ board.onpointerdown=e=>{
  }
  if(k==='crop'&&!on)return
  if(k!=='pan'&&k!=='crop'){
-   const key=hit||(on&&near&&Math.abs(p.x-near.x)<near.width*.7?'l'+near.id:'')
-   pick(key)
+   const key=hit||(on&&near&&Math.abs(p[coord]-near[coord])<near.width*.7?'l'+near.id:'')
+   const oid=e.target.dataset.oid
+   const double=oid&&!e.shiftKey&&lastClick?.oid===oid&&e.timeStamp-lastClick.time<430
+   lastClick=double?null:{oid,time:e.timeStamp}
+   const bounds=e.target.getBoundingClientRect()
+   pick(key,oid,e.shiftKey)
+   if(double)return inline(oid,bounds)
+   if(e.shiftKey||oid&&lines.includes(kindOfObject(oid)))return
    k=key[0]
    if(!['b','l','n'].includes(k))return
  }
@@ -352,8 +457,12 @@ board.onpointermove=e=>{
    a.box=[Math.min(a.p.x,x),Math.min(a.p.y,y),Math.max(a.p.x,x),Math.max(a.p.y,y)].map(Math.round)
    cropGuide(a.box);return
  }
- if(k==='l')l.x=clamp(a.original.l.x+p.x-a.p.x,x0+.1,x1-.1)
+ if(k==='l'){
+  const u=axis(d)
+  shiftLane(l,clamp(a.original.l[u]+p[u]-a.p[u],d.horizontal?y0+.1:x0+.1,d.horizontal?y1-.1:x1-.1)-l[u])
+ }
  if(k==='b'){
+  if(d.horizontal){b.auto=false;b.x=clamp(a.original.b.x+p.x-a.p.x,x0+.1,x1-.1);draw();return}
   b.auto=false;b.y=clamp(a.original.b.y+p.y-a.p.y,y0,y1-.1)
   const dy=(b.y-a.original.b.y)*scene.scale
   // During drag only move this tick's vector objects. Reflow on release.
@@ -386,6 +495,13 @@ function focusOn(mode){
  if(mode==='width'){
   zoom=board.clientWidth/(scene.w*baseZoom());dx=0;dy=(scene.h*zoom*baseZoom()-board.clientHeight)/2
  }else if(l){
+  if(d.horizontal){
+   if(mode==='header')zoom=Math.max(1,board.clientWidth*.64/left/baseZoom())
+   if(mode==='lane')zoom=clamp(board.clientHeight/(baseZoom()*scene.scale*l.width*4),1,Math.max(8,6/(baseZoom()*scene.scale)))
+   dx=(scene.w/2-(mode==='header'?left*.6:left+scene.image[2]/2))*zoom*baseZoom()
+   dy=(scene.h/2-top-(l.y-d.crop[1])*scene.scale)*zoom*baseZoom()
+   fit();return
+  }
   if(mode==='header')zoom=Math.max(1,board.clientHeight*.64/top/baseZoom())
   if(mode==='lane')zoom=clamp(board.clientWidth/(baseZoom()*scene.scale*l.width*4),1,Math.max(8,6/(baseZoom()*scene.scale)))
   dx=(scene.w/2-left-(l.x-d.crop[0])*scene.scale)*zoom*baseZoom()
@@ -424,18 +540,19 @@ function full(rotation){
 async function cropTo(box){
  if(box[2]-box[0]<24||box[3]-box[1]<24){draw();throw Error('裁剪区太小，请重新框选')}
  await picture({...d,crop:box})
- change(()=>{d.crop=box;d.log.push('Crop '+box);selected='';d.suggestion=null;zoom=1;dx=dy=0})
+ change(()=>{d.crop=box;delete d.cropSource;d.log.push('Crop '+box);selected='';d.suggestion=null;zoom=1;dx=dy=0})
  setTool('select')
 }
-function rotate(r){
+function rotate(r,reset=false,reference=null){
  r=round((r%360+360)%360)%360
  const action=async()=>{
-  const crop=full(r)
-  await picture({rotation:r,crop})
-  change(()=>{Object.assign(d,{rotation:r,crop,lanes:[],notes:[],reviewed:true,suggestion:null});d.log.push('Clockwise '+r);selected='';zoom=1;dx=dy=0})
-  setTool('select');toast('方向已更新。可点自动识别获取新位置')
+  const next=transformed(d,asset.meta.source_size_px,r,reset,reference)
+  if(reference)next.log.at(-1).reference=reference
+  await picture(next)
+  change(()=>{d=next;selected='';zoom=1;dx=dy=0})
+  setTool('select');toast('已保留 '+d.lanes.length+' 条泳道及所有标注，请核对方向与范围')
  }
- if(d.lanes.length||d.notes.length)confirmBox('更改整图方向？','旋转会重置裁剪和当前标注，可撤销。建议先保存项目。',action,'旋转并重置')
+ if(d.lanes.length||d.notes.length)confirmBox('应用整图旋转？','保留所有标注。原裁剪框按旋转后的外接矩形保留，可一次撤销。',action,'保留标注并旋转')
  else return action()
 }
 async function detect(count=0,spec=null){
@@ -451,15 +568,17 @@ async function detect(count=0,spec=null){
  else await act()
 }
 const sheet=createSheet({
+ stored,saveLocal,
  get:()=>d,esc,toast,checkpoint,change,confirm:confirmBox,
  currentId:()=>current().l?.id,theme:()=>settings.styles[d.style],
  ink:l=>scene.items.find(o=>o.key==='l'+l.id&&o.role==='brackets')?.fill||settings.styles[d.style].text,
  preview:()=>{draw();props();autosave()},
- select:id=>{selected=id?'l'+id:'';tab='properties';draw();props()},
+ select:id=>{chosen=[];selected=id?'l'+id:'';tab='properties';draw();props()},
  history:forward=>run(forward?actions.redo:actions.undo)
 })
 function table(){sheet.open()}
 function match(){
+ if(d.horizontal)return toast('匹配规格请先转回竖向')
  const i=$('#markerPreset').value,p=markers()[i],l=current().l
  if(!p)throw Error('请先选择或新增规格')
  if(l.direction===-1)return assistant(p)
@@ -497,7 +616,7 @@ function configOnly(){
  validate(d)
  const {schema_version,data_kind,panels,appearance,export:exp}=project()
  panels[0].groups=panels[0].groups.filter(g=>g.lanes.length>1)
- if(d.rotation%90||panels[0].lanes.filter(l=>l.role==='ladder').length>2)throw Error('此布局请保存完整 Studio 项目')
+ if(d.horizontal||d.rotation%90||panels[0].lanes.filter(l=>l.role==='ladder').length>2)throw Error('此布局请保存完整 Studio 项目')
  if(asset.meta.exif_orientation!==1)throw Error('旧版 CLI 不支持带旋转 EXIF 的原图，请保存 Studio 项目')
  if(!panels[0].lanes.length)throw Error('请添加泳道')
  // The legacy renderer repeats the full "Expected ... bp" on every lane.
@@ -528,7 +647,7 @@ async function output(fmt){
  if(visible(d).some(l=>l.pendingMarker))throw Error('请先确认各 M? 或改回样品')
  if(!d.reviewed)throw Error('请先在属性面板确认候选位置')
  if(!visible(d).length)throw Error('当前范围内没有泳道')
- if(scene.warnings.length)throw Error(scene.warnings[0])
+ if(scene.warnings.some(w=>w.includes('过密')))throw Error(scene.warnings[0])
  d.dpi=+$('#dpi').value
  const t=performance.now()
  $('#progress').textContent='正在导出 '+fmt+'…'
@@ -548,22 +667,32 @@ const actions={
  save:saveJSON,config:configOnly,export:exportDialog,detect,review:()=>change(()=>{d.reviewed=true;d.log.push('Candidate positions reviewed')}),
  close:()=>modal.close(),undo:()=>historyMove(undo,redo),redo:()=>historyMove(redo,undo),
  cw:()=>rotate((d.rotation+90)%360),ccw:()=>rotate((d.rotation+270)%360),
- reset:()=>d.rotation?rotate(0):cropTo(full(0)),uncrop:()=>cropTo(full(d.rotation)),
+ reset:()=>d.rotation?rotate(0,true):cropTo(full(0)),uncrop:()=>cropTo(full(d.rotation)),
  crop:()=>setTool('crop'),edge:autoCrop,straighten,locate,library,merge,
  assistant:()=>assistant(),accept:()=>change(()=>acceptMarker(current().l)),
  width:()=>focusOn('width'),jump:()=>focusOn('jump'),enlarge:()=>focusOn('lane'),head:()=>focusOn('header'),
  table,presets,newMarker,useMarker:match,moreTick:()=>{selected='l'+current().l.id;setTool('marker');props()},removeBand:remove,
+ resetStyles:()=>confirmBox('恢复全部默认样式？','清除手动设置的对象、类别、分组和泳道样式，保留当前主题和实验信息。',()=>change(()=>{
+   for(const k of ['autoPalette','objectStyles','typeStyles','groupColors','figureColor'])delete d[k]
+   for(const l of d.lanes){delete l.color;delete l.sampleColor}
+   for(const n of d.notes)Object.assign(n,{size:12,color:'#FFFFFF'})
+   Object.assign(d,{size:100,gap:3,bracket:3,font:'Arial'})
+  }),'恢复默认'),
  delete:remove,format:()=>change(()=>Object.assign(d,{size:100,gap:3,bracket:3,font:'Arial'})),
  properties:()=>{tab='properties';props()},layers:()=>{tab='layers';props()},
  guides:()=>{guides=!guides;$('[data-do=guides]').classList.toggle('on',guides);draw()},
  minus:()=>magnify(.8),plus:()=>magnify(1.25),fit:()=>{dx=dy=0;zoom=1;fit()},
- help:()=>dialog('快速开始','<p>1　拖入 PNG、JPEG 或单帧 TIFF。检查方向、边界、漏检和反光。旋转后重新识别。</p><p>2　点选或拖动泳道。泳道表可拖选、从 Excel 粘贴、双击编辑，⌘/Ctrl D 向下填充。括号工具依次点选首尾泳道。</p><p>3　选中 Marker，点「识别与匹配条带」。拖动检测框边缘后核对候选。点击数字编辑 bp，拖动圆点校正。未知保持 ?。</p><p>4　确认候选，保存项目并导出。手动移动和删除只改变标注。</p><p>空格拖动画布 · 滚轮平移 · ⌘/Ctrl 滚轮或捏合缩放 · Esc 选择 · Delete 删除 · ⌘/Ctrl Z 撤销 · ⌘/Ctrl S 保存</p>'+btn('close','知道了','primary'))
+ help:()=>dialog('快速开始','<p>1　拖入 PNG、JPEG 或单帧 TIFF。检查方向、边界、漏检和反光。旋转和裁剪保留标注。重新识别全图会替换泳道。</p><p>2　点选或拖动泳道。泳道表可拖选、从 Excel 粘贴、双击编辑，⌘/Ctrl D 向下填充。括号工具依次点选首尾泳道。</p><p>3　选中 Marker，点「识别与匹配条带」。拖动检测框边缘后核对候选。点击数字编辑 bp，拖动圆点校正。未知保持 ?。</p><p>4　确认候选，保存项目并导出。手动移动和删除只改变标注。</p><p>空格拖动画布 · 滚轮平移 · ⌘/Ctrl 滚轮或捏合缩放 · Esc 选择 · Delete 隐藏所选对象或删除所选泳道 · ⌘/Ctrl Z 撤销 · ⌘/Ctrl S 保存</p>'+btn('close','知道了','primary'))
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||busy)return
  if(b.dataset.tool){setTool(b.dataset.tool);return}
  if(b.dataset.pick){pick(b.dataset.pick);return}
- if(b.dataset.color){change(()=>current().l.color=b.dataset.color);return}
+ if(b.dataset.color){
+  const {l}=current()
+  change(()=>{if(d.autoPalette)delete d.autoPalette['l:'+l.id];l.color=b.dataset.color})
+  return
+ }
  const act=b.dataset.do||''
  if(act.startsWith('del:')){selected=act.slice(4);remove();return}
  if(act.startsWith('out:')){run(()=>output(act.slice(4)));return}
@@ -595,7 +724,11 @@ document.onkeydown=e=>{
  if(e.target.matches('input,select,textarea')){if(e.key==='Escape')e.target.blur();return}
  if(e.code==='Space'){space=true;e.preventDefault()}
  if(e.key==='Escape'){drag=null;setTool('select');pick('')}
- if(['Backspace','Delete'].includes(e.key)){e.preventDefault();remove()}
+ if(['Backspace','Delete'].includes(e.key)){
+  e.preventDefault()
+  if(chosen.length)change(()=>{for(const id of chosen)override(d,id,{hidden:true})})
+  else remove()
+ }
  if(cmd&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();run(e.shiftKey||e.key==='y'?actions.redo:actions.undo)}
 }
 document.onkeyup=e=>{if(e.code==='Space')space=false}
@@ -633,11 +766,12 @@ function anchorClick(x){
  if(step<2)return toast('锚点间距过小，请重新点击末道')
  setTool('select')
  confirmBox('采用 '+n+' 道等间距候选？','间距 '+round(step)+' px。将替换泳道标注，须核对中心、空道和 Marker。',()=>change(()=>{
-  d.lanes=Array.from({length:n},(_,i)=>lane(start+i*step,'L'+(i+1),step*.68))
+  d.axisBase=d.rotation;d.horizontal=false;d.lanes=Array.from({length:n},(_,i)=>lane(start+i*step,'L'+(i+1),step*.68))
   d.log.push('Equal wells '+[first,x,n]);selected='';d.reviewed=false
  }))
 }
 function merge(){
+ if(d.horizontal)return toast('合并泳道请先转回竖向')
  const l=current().l,others=visible(d).filter(v=>v!==l).sort((a,b)=>Math.abs(a.x-l.x)-Math.abs(b.x-l.x))
  if(!others.length)throw Error('没有相邻泳道')
  const m=others[0]
@@ -657,53 +791,12 @@ async function suggestion(){
  }finally{lock(false)}
 }
 async function straighten(){
- const {tilt}=await suggestion(),[w,h]=asset.meta.source_size_px
- const start=d.rotation>180?d.rotation-360:d.rotation
- dialog('图像校正 · Straighten','<div class="work"><svg id="turn" class="workspace"><image width="'+w+'" height="'+h+'"/><g id="grid"/><path id="ref" stroke="#ffbc42" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div class="stack">'+
- '<p>整图顺时针角度 · 拖动画面旋转，或绘制一条直线对齐。采用后重置裁剪，原图不变。</p><input id="angle" type="range" min="-180" max="180" step=".1"><input type="number" id="deg" step=".1" min="-180" max="180">'+
- (tilt==null?'<p>倾斜证据不足，请手动对齐。</p>':btn('tilt','采用估计修正 '+esc(tilt)+'°'))+
- '<select id="turnMode"><option value="drag">拖动旋转</option><option value="h">绘制水平参考线</option><option value="v">绘制垂直参考线</option></select>'+
- '<label><input type="checkbox" checked id="gridOn"> 对齐网格</label>'+btn('zero','恢复原方向')+'<div class="pair">'+btn('close','取消')+btn('turnOK','应用校正','primary')+'</div></div></div>',true)
- const svg=$('#turn'),photo=$('#turn image'),grid=$('#grid'),ref=$('#ref')
- photo.setAttribute('href',asset.preview);photo.setAttribute('preserveAspectRatio','none')
- let angle,pivot
- function set(v,write=true){
-  angle=round(((v+180)%360+360)%360-180)
-  if(angle===-180&&v>0)angle=180
-  const f=frame([w,h],angle),[a,b,c,e,g,i]=f.matrix
-  svg.setAttribute('viewBox','0 0 '+f.w+' '+f.h)
-  photo.setAttribute('transform','matrix('+[a,e,b,g,c,i]+')')
-  $('#angle').value=angle;if(write)$('#deg').value=angle
-  let path=''
-  for(let j=1;j<12;j++)path+='M'+f.w*j/12+' 0V'+f.h+'M0 '+f.h*j/12+'H'+f.w
-  grid.innerHTML='<path d="'+path+'" stroke="#fff" opacity=".47" stroke-width="1" vector-effect="non-scaling-stroke"/>'
- }
- set(start)
- $('#angle').oninput=e=>set(+e.target.value)
- $('#deg').oninput=e=>{if(e.target.value)set(+e.target.value,false)}
- $('#deg').onchange=()=>set(angle)
- $('#gridOn').onchange=e=>grid.style.display=e.target.checked?'':'none'
- $('[data-do=zero]').onclick=()=>set(0)
- if(tilt!=null)$('[data-do=tilt]').onclick=()=>set(start+tilt)
- const polar=e=>{const r=svg.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*180/Math.PI}
- svg.onpointerdown=e=>{pivot={p:svgPoint(svg,e),offset:angle-polar(e)};svg.setPointerCapture(e.pointerId)}
- svg.onpointermove=e=>{
-  if(!pivot)return
-  if($('#turnMode').value==='drag')return set(polar(e)+pivot.offset)
-  const q=svgPoint(svg,e)
-  ref.setAttribute('d','M'+pivot.p.x+' '+pivot.p.y+' L'+q.x+' '+q.y)
- }
- svg.onpointerup=e=>{
-  if(!pivot)return
-  const p=pivot.p,q=svgPoint(svg,e),mode=$('#turnMode').value
-  if(mode!=='drag'&&Math.hypot(p.x-q.x,p.y-q.y)>5){
-   const a=Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI
-   set(angle+((mode==='v'?90:0)-a+450)%180-90)
-  }
-  pivot=null;ref.removeAttribute('d')
- }
- svg.onpointercancel=()=>{pivot=null;ref.removeAttribute('d')}
- $('[data-do=turnOK]').onclick=()=>{modal.close();if(round((angle+360)%360)!==d.rotation)run(()=>rotate(angle))}
+ lock(true)
+ try{
+  const lanes=d.horizontal?[]:visible(d).filter(l=>l.role==='ladder')
+  const results=await (await post('/alignment',JSON.stringify({original:asset.original,rotation:d.rotation,crop:d.crop,lanes}))).json()
+  showAlignment({d,asset,results,dialog,btn,svgPoint,rotate,run})
+ }finally{lock(false)}
 }
 async function autoCrop(){
  const {edges}=await suggestion()
@@ -822,10 +915,11 @@ function library(){
 
 
 function assistant(preset){
+ if(d.horizontal)return toast('单道重检请先转回竖向，已保存的刻度仍可编辑')
  const l=current().l,[left,top,right,bottom]=d.crop,h=bottom-top
  const ps=markers(),active=preset||ps[$('#markerPreset').value]||l.marker
  if(active&&!ps.includes(active))ps.push(active)
- const within=t=>t.y>=top&&t.y<bottom
+ const within=t=>(t.x??l.x)>=left&&(t.x??l.x)<right&&t.y>=top&&t.y<bottom
  const outside=l.ticks.filter(t=>!within(t))
  const prev=l.lastScan||{}, width=Math.min(l.width,right-left)
  const fullROI=[Math.max(left,Math.floor(l.x-width*.34)),top,Math.min(right,Math.floor(l.x+width*.34)+1),bottom]
@@ -1059,7 +1153,7 @@ function assistant(preset){
   const get=t=>t.take?t.guess:t.bp
   check(get)
   if(ticks.length+outside.length>150||ticks.some((t,i)=>i&&t.y===ticks[i-1].y))throw Error('位置重复或超过 150 个刻度')
-  const next=ticks.map(t=>({id:t.id,y:t.y,bp:get(t)?+get(t):'',auto:false,verified:true}))
+  const next=ticks.map(t=>({id:t.id,y:t.y,...(t.x==null?{}:{x:t.x}),bp:get(t)?+get(t):'',auto:false,verified:true}))
   modal.close()
   change(()=>{
    if(lastScan)l.lastScan=lastScan
