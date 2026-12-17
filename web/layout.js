@@ -24,13 +24,17 @@ export function layout(d,t){
  const line=(role,key,points,fill=t.guide,lw=t.line_pt)=>items.push({role,key,points,fill,lw})
  const bracket=(key,x,r,y,c)=>line('brackets',key,[[x,y+d.bracket],[x,y],[r,y],[r,y+d.bracket]],c)
  const palette=t.groups
- const tint=l=>{
-   let k=l.group||l.template
-   if(!k||!palette.length)return l.color||t.text
+ const groupInk=l=>{
+   if(l.role==='ladder')return t.text
+   const k=l.group||l.template
+   const groupColor=d.groupColors?.['g:'+l.group]
+   if(l.group&&groupColor)return groupColor
+   if(!k||!palette.length)return t.text
    if(!colors.has(k))colors.set(k,palette[colors.size%palette.length])
-   return l.color||colors.get(k)
+   return colors.get(k)
  }
- const fields=[l=>l.label,l=>l.template,l=>l.primer,l=>[l.condition,l.replicate].filter(Boolean).join(' · '),l=>l.role==='sample'&&l.expected_bp?l.expected_bp+' bp':'']
+ const tint=l=>l.color||groupInk(l)
+ const fields=[l=>l.label||({nc:'NC',pc:'PC',blank:'Blank'}[l.kind]||''),l=>l.template,l=>l.primer,l=>[l.condition,l.replicate].filter(Boolean).join(' · '),l=>l.role==='sample'&&l.expected_bp?l.expected_bp+' bp':'']
  const use=fields.filter((get,j)=>!j||ls.some(l=>get(l)))
  const title=t.type_pt.title*size,pad=t.padding_pt+4,ty=pad+title*.6
  text('title','title',W/2,ty,d.title,title,t.text,true,'center',d.sim?350:480)
@@ -40,8 +44,8 @@ export function layout(d,t){
   const cx=X(l.x),prev=i?cx-X(ls[i-1].x):Infinity,next=i+1<ls.length?X(ls[i+1].x)-cx:Infinity
   const half=Math.min(l.width*scale/2,.45*prev,.45*next,cx-L,L+iw-cx)
   const group=groups.at(-1)
-  if(l.group && group && group.label===l.group && group.end===i-1)group.end=i
-  else if(l.group)groups.push({label:l.group,start:i,end:i})
+  if(l.role!=='ladder' && l.group && group && group.label===l.group && group.end===i-1)group.end=i
+  else if(l.role!=='ladder' && l.group)groups.push({label:l.group,start:i,end:i})
   return {cx,half,space:Math.min(prev,next,2*cx-6,2*(W-cx)-6,iw*.5)-4,c:tint(l)}
  })
  const ny=gy+(groups.length?meta*1.45+d.bracket+8:0)+head*.5
@@ -50,14 +54,14 @@ export function layout(d,t){
  if(use.includes(fields[4]))text('headers','',L-5,ny+(use.length-1)*(meta+d.gap),'Expected',meta*.94,t.secondary,false,'right',37)
  const Y=y=>T+(y-y0)*scale
  for(const g of groups){
-  const a=positions[g.start],b=positions[g.end],key='g'+ls[g.start].id
-  text('headers',key,(a.cx+b.cx)/2,gy,g.label,meta*1.1,a.c,true,'center',b.cx-a.cx+a.half+b.half)
-  bracket(key,a.cx-a.half,b.cx+b.half,gy+meta*.83,a.c)
+  const a=positions[g.start],b=positions[g.end],key='g'+ls[g.start].id,ink=groupInk(ls[g.start])
+  text('headers',key,(a.cx+b.cx)/2,gy,g.label,meta*1.1,ink,true,'center',b.cx-a.cx+a.half+b.half)
+  bracket(key,a.cx-a.half,b.cx+b.half,gy+meta*.83,ink)
   hits.push({key,x:a.cx-a.half,y:gy-meta,w:b.cx-a.cx+a.half+b.half,h:2*meta+d.bracket})
  }
  ls.forEach((l,i)=>{
   const {cx,half,space,c}=positions[i], key='l'+l.id
-  use.forEach((get,j)=>text(l.role==='ladder'?'marker':'headers',key,cx,ny+j*(meta+d.gap),get(l),j?meta:head,j?t.secondary:c,!j,'center',space))
+  use.forEach((get,j)=>text(l.role==='ladder'?'marker':'headers',key,cx,ny+j*(meta+d.gap),get(l),j?meta:head,j&&!l.color&&!d.groupColors?.['g:'+l.group]?t.secondary:c,!j,'center',space))
   bracket(key,cx-half,cx+half,by,c)
   hits.push({key,x:cx-Math.max(5,space/2),y:ny-head*.72,w:Math.max(10,space),h:T-ny+head*.72})
   if(l.role!=='ladder'||!l.ticks.length)return

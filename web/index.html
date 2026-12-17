@@ -32,7 +32,19 @@
  </section>
  <aside id="side"><div id="tabs"><button data-do="properties" class="active">属性</button><button data-do="layers">图层</button></div>
  <div id="props"></div></aside>
+ <section id="dock" hidden>
+  <div id="grip" title="拖动调整高度"></div>
+  <div class="sheetbar">
+   <button id="fold">▾　泳道表</button><small id="rangeInfo"></small><i></i>
+   <button id="insertLane">＋ 泳道</button><button id="copyAbove">复制上行</button><button id="fillDown">向下填充</button>
+   <button id="paint">●　配色</button><button id="removeRows" class="danger">删除标注</button>
+   <div class="spacer"></div><label><input id="extras" type="checkbox">条件与重复</label>
+   <button id="closeDock" title="关闭泳道表">✕</button>
+  </div>
+  <div id="gridWrap" tabindex="0" aria-label="泳道表，双击编辑，拖动多选"><table id="sheet"></table></div>
+ </section>
 </main>
+<section id="palette" hidden></section>
 <footer><span id="status"></span><div class="spacer"></div><span id="xy"></span><span id="dims"></span><i></i><span id="saved"></span></footer>
 <input id="file" type="file" accept=".png,.jpeg,.jpg,.tiff,.tif" hidden><input id="project" type="file" accept=".json" hidden>
 <dialog id="modal"><div id="dialog"></div></dialog>

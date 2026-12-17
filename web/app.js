@@ -1,10 +1,11 @@
 import {icon} from './icons.js'
 import {layout,visible,clamp} from './layout.js'
-import {frame,uid,lane,fields,fieldNames,blank,candidates,saveProject,restore,validate,importTable} from './project.js'
+import {createSheet,poorContrast} from './sheet.js'
+import {frame,uid,lane,fields,kinds,kindOf,changeKind,blank,candidates,saveProject,restore,validate} from './project.js'
 const $=s=>document.querySelector(s)
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const btn=(act,label,cls='outline')=>'<button class="'+cls+'" data-do="'+act+'">'+label+'</button>'
-const opts=(items,val)=>items.map(([k,v])=>'<option value="'+esc(k)+'" '+(k==val?'selected':'')+'>'+esc(v)+'</option>').join('')
+const opts=(items,val)=>items.map(([k,v])=>'<option value="'+esc(k)+'" '+(String(k)===String(val)?'selected':'')+'>'+esc(v)+'</option>').join('')
 const round=v=>Math.round(v*10)/10
 const settings=await fetch('/settings').then(r=>r.json())
 document.title+=' · v'+settings.version
@@ -158,11 +159,11 @@ function draw(){
  $('#dims').textContent=(d.crop[2]-d.crop[0])+' × '+(d.crop[3]-d.crop[1])+' px'
  $('[data-do=undo]').disabled=!undo.length;$('[data-do=redo]').disabled=!redo.length
 }
-function refresh(){
+function refresh(focus=false){
  $('#name').value=d.name
  $('#filename').textContent=asset.name
  $('#kind').textContent=d.sim?'模拟示例':'本地图像'
- draw();props()
+ draw();props();sheet.sync(current().l?.id,focus)
 }
 function setTool(k){
  tool=k;groupStart=null
@@ -186,7 +187,7 @@ function props(){
  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.do===tab))
  const list=(key,label)=>'<div class="row"><button data-pick="'+esc(key)+'">'+esc(label)+'</button>'+btn('del:'+esc(key),icon('trash'),'')+'</div>'
  if(tab==='layers'){
-  $('#props').innerHTML=block('<h3>标注对象</h3>'+list('title',d.title)+ls.map(v=>list('l'+v.id,v.label||v.id)+v.ticks.map(t=>list('b'+t.id,'↳ ' +esc(t.bp||'?')+' bp')).join('')).join('')+d.notes.map(v=>list('n'+v.id,v.text)).join(''))+block('<h3>原始胶图 · 已锁定</h3><p>删除仅移除标注。源图不会被覆盖。</p>')
+  $('#props').innerHTML=block('<h3>标注对象</h3>'+list('title',d.title)+ls.map(v=>list('l'+v.id,v.label||'泳道 '+(ls.indexOf(v)+1))+v.ticks.map(t=>list('b'+t.id,'↳ ' +esc(t.bp||'?')+' bp')).join('')).join('')+d.notes.map(v=>list('n'+v.id,v.text)).join(''))+block('<h3>原始胶图 · 已锁定</h3><p>删除仅移除标注。源图不会被覆盖。</p>')
   return
  }
  const del='<div class="spacer"></div>'+btn('delete',icon('trash'),'danger')
@@ -202,18 +203,20 @@ function props(){
   body+=block('<h3>分组括号'+del+'</h3>'+input('l.group','组名 · 同组同步更名',l.group)+wide('table','调整分组范围'))
  }else if(l){
   const marker=l.role==='ladder'
-  const laneColor=scene.items.find(o=>o.key==='l'+l.id&&o.bold)?.fill||style.text
+  const laneColor=scene.items.find(o=>o.key==='l'+l.id&&o.role==='brackets')?.fill||style.text
   const colors=[...new Set([...style.groups,'#E8C589','#9AC6BA','#A2C5E6','#D6ABDD','#EE9986',style.text])].slice(0,6)
-  body+=block('<h3>泳道 '+String(ls.indexOf(l)+1).padStart(2,'0')+' <span class="tag">'+(marker?(l.pendingMarker?'M? 待确认':'Marker 已指定'):l.low&&!d.reviewed?'低置信度':'样品')+'</span>'+del+'</h3><div class="form">'+input('l.label','样品名称',l.label)+select('l.role','泳道类型',[['sample','样品'],['ladder','Marker']],l.role)+
+  body+=block('<h3>泳道 '+String(ls.indexOf(l)+1).padStart(2,'0')+' <span class="tag">'+(marker?(l.pendingMarker?'M? 待确认':'Marker 已指定'):l.low&&!d.reviewed?'低置信度':'样品')+'</span>'+del+'</h3><div class="form">'+input('l.label','样品名称',l.label)+select('l.kind','泳道类型',kinds,kindOf(l))+
   (!marker?input('l.template','模板',l.template)+input('l.primer','引物组合',l.primer)+input('l.expected_bp','预期长度 (bp)',l.expected_bp,'number','min="1"')+input('l.group','分组',l.group)+input('l.condition','实验条件',l.condition)+input('l.replicate','重复编号',l.replicate):'')+
   input('l.x','中心 X (px)',round(l.x),'number','min="'+d.crop[0]+'" max="'+(d.crop[2]-.1)+'" step="0.1"')+input('l.width','宽度 (px)',round(l.width),'number','min="1" max="'+(d.crop[2]-d.crop[0])+'"')+
   '<div class="full"><label>标签颜色</label><div class="swatches">'+colors.map(c=>'<button title="'+c+'" class="'+(c===laneColor?'chosen':'')+'" data-color="'+c+'" style="background:'+c+'"></button>').join('')+'<input type="color" aria-label="自定义颜色" data-field="l.color" value="'+esc(laneColor)+'"></div></div></div>')
-  body+=block('<div class="pair">'+btn('jump','居中定位')+btn('head','放大表头')+btn('enlarge','放大泳道')+btn('merge','合并相邻')+'</div>')
+  if(poorContrast(laneColor,style.canvas))body+=block('<p class="warn">文字与背景对比偏低</p>')
+  if(!marker)body+=block('<div class="pair">'+btn('jump','居中定位')+btn('head','放大表头')+btn('enlarge','放大泳道')+btn('merge','合并相邻')+'</div>')
   if(marker){
-   body+=block((l.pendingMarker?wide('accept','确认这是 Marker'):'')+btn('assistant','Marker 助手 · 单道定位','primary wide')+'<p>漏峰、融合或刻度数不同时，用助手进行部分匹配。</p>')
-   body+=block('<h3>Marker 刻度 <span class="tag">'+l.ticks.length+' 个</span></h3><div class="stack">'+
-    '<select id="markerPreset">'+opts([['','选择规格…'],...markers().map((p,i)=>[i,p.name])],'')+'</select>'+
-    '<div class="pair">'+btn('useMarker','匹配刻度')+btn('newMarker','新增规格')+'</div>'+
+   const preset=markers().findIndex(p=>l.marker&&p.name===l.marker.name&&String(p.bp)===String(l.marker.bp))
+   body+=block('<div class="stack"><label>Marker 规格<select id="markerPreset">'+opts([['','选择规格或手填 bp'],...markers().map((p,i)=>[i,p.name])],preset<0?'':preset)+'</select></label>'+
+    btn('assistant','识别与匹配条带','primary')+'<div class="pair">'+btn('library','管理规格')+btn('newMarker','新增规格')+'</div>'+
+    (l.pendingMarker?btn('accept','确认这是 Marker'):'')+'</div>')
+   body+=block('<h3>已有刻度 <span class="tag">'+l.ticks.length+' 个</span></h3><div class="stack">'+
     (b?'<div class="pair">'+input('b.bp','长度 (bp)',b.bp,'number','min="1"')+input('b.y','位置 Y (px)',round(b.y),'number','step="0.1" min="'+d.crop[1]+'" max="'+(d.crop[3]-.1)+'"')+'</div>':'')+
     '<p>单击数字或圆点可调整。未确认大小显示 ?。</p>'+
     btn('moreTick','＋ 点选实际条带')+(b?btn('removeBand','删除此刻度','danger'):'')+
@@ -238,14 +241,13 @@ function fieldEdit(el){
    if(v)v=clamp(+v,+el.min,+(el.max||1e9))
  }
  if(k==='group'&&type==='g'){
+   if(d.groupColors?.['g:'+l.group])d.groupColors['g:'+v]=d.groupColors['g:'+l.group]
    for(const other of renaming)other.group=v
  }
- if(k==='role'){
-   l.pendingMarker=false
-   if(v==='ladder'){l.sampleLabel=l.label;l.ticks=l.bands.map(y=>({y,bp:'',id:uid()}));l.label='M'}
-   else {l.ticks=[];l.label=l.sampleLabel||l.id;selected='l'+l.id}
- }
- obj[k]=v;draw();autosave()
+ if(k==='kind'){changeKind(l,v);selected='l'+l.id}
+ if(kind==='b')obj.auto=false
+ if(key==='d.style')sheet.restyle(settings.styles[v].canvas)
+ obj[k]=v;draw();sheet.sync(current().l?.id);autosave()
  if(el.tagName==='SELECT')props()
 }
 $('#props').oninput=e=>fieldEdit(e.target)
@@ -272,7 +274,7 @@ function remove(){
   selected=b?'l'+l.id:''
  })
 }
-function pick(k){if(k!==selected)$('#props').scrollTop=0;selected=k;tab='properties';refresh()}
+function pick(k){if(k!==selected)$('#props').scrollTop=0;selected=k;tab='properties';refresh(true)}
 function point(e){
  const p=paper.createSVGPoint();p.x=e.clientX;p.y=e.clientY
  const q=p.matrixTransform(paper.getScreenCTM().inverse()),[x,y]=scene.image
@@ -281,7 +283,7 @@ function point(e){
 function inside(p){const [a,b,c,f]=d.crop;return p.x>=a&&p.x<c&&p.y>=b&&p.y<f}
 function addTick(l,y){
  if(l.role!=='ladder'){
-   l.sampleLabel=l.label;l.role='ladder';l.label='M';l.ticks=[]
+   changeKind(l,'ladder');l.ticks=[]
  }
  const b={y,bp:'',id:uid()};l.ticks.push(b);selected='b'+b.id
 }
@@ -352,7 +354,7 @@ board.onpointermove=e=>{
  }
  if(k==='l')l.x=clamp(a.original.l.x+p.x-a.p.x,x0+.1,x1-.1)
  if(k==='b'){
-  b.y=clamp(a.original.b.y+p.y-a.p.y,y0,y1-.1)
+  b.auto=false;b.y=clamp(a.original.b.y+p.y-a.p.y,y0,y1-.1)
   const dy=(b.y-a.original.b.y)*scene.scale
   // During drag only move this tick's vector objects. Reflow on release.
   a.targets.forEach(node=>node.setAttribute('transform','translate(0 '+dy+')'))
@@ -366,7 +368,7 @@ board.onpointermove=e=>{
 board.onpointerup=e=>{
  const a=drag;drag=null
  if(a?.k==='crop'&&a.box)run(()=>cropTo(a.box))
- else if(a?.moved&&a.k!=='pan'){draw();props();autosave()}
+ else if(a?.moved&&a.k!=='pan'){draw();props();sheet.sync(current().l?.id);autosave()}
 }
 board.onpointercancel=()=>{drag=null;draw();props();autosave()}
 function cropGuide(box){
@@ -406,7 +408,15 @@ for(const phase of ['start','change','end'])board.addEventListener('gesture'+pha
  if(phase==='change'&&gesture)magnify(e.scale/gesture,Number.isFinite(e.clientX)?e:null)
  gesture=phase==='end'?0:e.scale||1
 },{passive:false})
-new ResizeObserver(()=>{if(scene)fit()}).observe(board)
+new ResizeObserver(()=>{
+ if(!scene)return
+ // Preserve the inspected scale and center. Fit mode follows the available area.
+ if(zoom!==1||dx||dy){
+  const old=Number.parseFloat(paper.style.width)/scene.w
+  if(old&&baseZoom())zoom=old/baseZoom()
+ }
+ fit()
+}).observe(board)
 function full(rotation){
  const f=frame(asset.meta.source_size_px,rotation)
  return [0,0,f.w,f.h]
@@ -440,40 +450,15 @@ async function detect(count=0,spec=null){
  if(d.lanes.length)confirmBox('重新识别当前范围？','将替换现有泳道及 Marker 标注，可撤销。',act,'重新识别')
  else await act()
 }
-function table(){
- const row=l=>'<tr>'+fields.map(k=>'<td><input aria-label="'+k+'" value="'+esc(l[k])+'"></td>').join('')+'</tr>'
- dialog('泳道信息表','<p>按从左到右的顺序填写，含 Marker 和空泳道。将 Excel 区域粘贴到起始单元格，自动扩展行。新增位置需复核。</p><div class="scroll"><table><thead><tr>'+fieldNames.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+visible(d).map(row).join('')+'</tbody></table></div><div class="flex">'+btn('addRow','＋ 增加泳道')+'<div class="spacer"></div>'+btn('close','取消')+btn('apply','应用到画布','primary')+'</div>',true)
- const body=$('tbody')
- const add=()=>body.insertAdjacentHTML('beforeend',row({}))
- const read=()=>Array.from(body.rows,r=>Array.from(r.cells,c=>c.firstChild.value))
- const preview=()=>{
-   const previous=d
-   try{d=structuredClone(d);importTable(read(),d);draw()}catch{}finally{d=previous}
- }
- body.oninput=preview
- if(!body.rows.length)add()
- $('[data-do=addRow]').onclick=add
- body.onpaste=e=>{
-  const text=e.clipboardData.getData('text/plain').trimEnd()
-  if(!/[\t\n]/.test(text))return
-  e.preventDefault()
-  const td=e.target.parentElement,j=td.cellIndex,i=td.parentElement.sectionRowIndex
-  let rows=text.split(/\r?\n/).map(r=>r.split('\t'))
-  if(/^(lane id|id|样品名|sample name)$/i.test(rows[0][0]))rows.shift()
-  if(rows.length+i>120)return toast('最多 120 条泳道')
-  rows.forEach((r,a)=>{
-   if(!body.rows[i+a])add()
-   r.forEach((v,b)=>{if(j+b<fields.length)body.rows[i+a].cells[j+b].firstChild.value=v})
-  })
-  preview()
- }
- $('[data-do=apply]').onclick=()=>run(()=>{
-  const rows=read()
-  const next=structuredClone(d)
-  importTable(rows,next)
-  modal.close();change(()=>{d=next;selected='';tab='properties'})
- })
-}
+const sheet=createSheet({
+ get:()=>d,esc,toast,checkpoint,change,confirm:confirmBox,
+ currentId:()=>current().l?.id,theme:()=>settings.styles[d.style],
+ ink:l=>scene.items.find(o=>o.key==='l'+l.id&&o.role==='brackets')?.fill||settings.styles[d.style].text,
+ preview:()=>{draw();props();autosave()},
+ select:id=>{selected=id?'l'+id:'';tab='properties';draw();props()},
+ history:forward=>run(forward?actions.redo:actions.undo)
+})
+function table(){sheet.open()}
 function match(){
  const i=$('#markerPreset').value,p=markers()[i],l=current().l
  if(!p)throw Error('请先选择或新增规格')
@@ -572,7 +557,7 @@ const actions={
  properties:()=>{tab='properties';props()},layers:()=>{tab='layers';props()},
  guides:()=>{guides=!guides;$('[data-do=guides]').classList.toggle('on',guides);draw()},
  minus:()=>magnify(.8),plus:()=>magnify(1.25),fit:()=>{dx=dy=0;zoom=1;fit()},
- help:()=>dialog('快速开始','<p>1　拖入 PNG、JPEG 或单帧 TIFF。检查方向、边界、漏检和反光。旋转后重新识别。</p><p>2　点选或拖动泳道。泳道表支持从 Excel 粘贴。括号工具依次点选首尾泳道。</p><p>3　选中 Marker 泳道，核对候选圆点。点击数字编辑 bp，拖动圆点校正。未知保持 ?。</p><p>4　确认候选，保存项目并导出。手动移动和删除只改变标注。</p><p>空格拖动画布 · 滚轮平移 · ⌘/Ctrl 滚轮或捏合缩放 · Esc 选择 · Delete 删除 · ⌘/Ctrl Z 撤销 · ⌘/Ctrl S 保存</p>'+btn('close','知道了','primary'))
+ help:()=>dialog('快速开始','<p>1　拖入 PNG、JPEG 或单帧 TIFF。检查方向、边界、漏检和反光。旋转后重新识别。</p><p>2　点选或拖动泳道。泳道表可拖选、从 Excel 粘贴、双击编辑，⌘/Ctrl D 向下填充。括号工具依次点选首尾泳道。</p><p>3　选中 Marker，点「识别与匹配条带」。拖动检测框边缘后核对候选。点击数字编辑 bp，拖动圆点校正。未知保持 ?。</p><p>4　确认候选，保存项目并导出。手动移动和删除只改变标注。</p><p>空格拖动画布 · 滚轮平移 · ⌘/Ctrl 滚轮或捏合缩放 · Esc 选择 · Delete 删除 · ⌘/Ctrl Z 撤销 · ⌘/Ctrl S 保存</p>'+btn('close','知道了','primary'))
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||busy)return
@@ -606,6 +591,7 @@ document.onkeydown=e=>{
  if(busy||modal.open)return
  const cmd=e.ctrlKey||e.metaKey
  if(cmd&&e.key.toLowerCase()==='s'){e.preventDefault();return run(saveJSON)}
+ if(e.target.closest('#dock,#palette'))return
  if(e.target.matches('input,select,textarea')){if(e.key==='Escape')e.target.blur();return}
  if(e.code==='Space'){space=true;e.preventDefault()}
  if(e.key==='Escape'){drag=null;setTool('select');pick('')}
@@ -836,29 +822,36 @@ function library(){
 
 
 function assistant(preset){
- const l=current().l,[,top,,bottom]=d.crop,h=bottom-top
+ const l=current().l,[left,top,right,bottom]=d.crop,h=bottom-top
  const ps=markers(),active=preset||ps[$('#markerPreset').value]||l.marker
  if(active&&!ps.includes(active))ps.push(active)
  const within=t=>t.y>=top&&t.y<bottom
  const outside=l.ticks.filter(t=>!within(t))
- let ticks=structuredClone(l.ticks.filter(within)),scan,grab,lastScan,request=0
- dialog('Marker 助手 · '+esc(l.label),'<div class="work markerWork"><div class="stack">'+
- '<div class="row"><b>所选泳道</b><span>相对强度 →</span><select id="roiZoom">'+opts([1,2,4,8].map(n=>[n,n+'×']),1)+'</select></div>'+
- '<div class="strip"><svg id="roi" viewBox="0 0 330 600"><clipPath id="laneClip"><rect x="4" width="102" height="600"/></clipPath><image clip-path="url(#laneClip)" id="stripImage" preserveAspectRatio="none"/><path id="curve" stroke="#ab9dff" fill="none"/><g id="peaks"/><g id="ticks"/></svg></div>'+
- '<p>灰点为检测峰。点击增加、拖动青色圆点。橙色为待核对建议，宽峰可能融合。</p></div>'+
- '<div class="stack"><div class="form"><label>灵敏度 0.2–5<input id="sensitivity" type="number" min=".2" max="5" step=".1" value="1"></label><label>最小间距 px<input type="number" id="distance" min="1" max="10000" value="'+Math.max(4,Math.round(l.width*.18),Math.round(h*.006))+'"></label></div>'+
- '<div class="pair">'+btn('rescan','重新检测此道')+btn('usePeaks','用候选替换草稿')+'</div><p id="scanStatus">正在读取单泳道…</p>'+
- '<div class="pair"><select id="spec">'+opts([['','手动填写 bp'],...ps.map((p,i)=>[i,p.name])],active?ps.indexOf(active):'')+'</select><select id="direction"><option value="1">上大下小 ↓</option><option value="-1">上小下大 ↑</option></select></div>'+
+ const prev=l.lastScan||{}, width=Math.min(l.width,right-left)
+ const fullROI=[Math.max(left,Math.floor(l.x-width*.34)),top,Math.min(right,Math.floor(l.x+width*.34)+1),bottom]
+ let box=prev.roi?.length===4&&prev.roi.every((v,i)=>Number.isInteger(v)&&v>=d.crop[i%2]&&v<=d.crop[i%2+2])&&prev.x===l.x?prev.roi.slice():fullROI.slice()
+ let ticks=structuredClone(l.ticks.filter(within)),scan,grab,lastScan,request=0,resize,past=[],future=[],removed=[]
+ const tools='<div class="row"><b>检测区域</b>'+btn('suggestBox','建议范围')+btn('resetBox','恢复默认')+
+ '<select id="roiZoom">'+opts([1,2,4,8].map(n=>[n,n+'×']),1)+'</select></div>'
+ dialog('识别与匹配条带　·　'+esc(l.label),'<div class="work markerWork"><div class="stack">'+tools+
+ '<div class="strip"><svg id="roi" viewBox="0 0 330 600"><clipPath id="laneClip"><rect x="4" width="102" height="600"/></clipPath><image clip-path="url(#laneClip)" id="stripImage" preserveAspectRatio="none"/><path id="curve" stroke="#b2a8ff" fill="none"/><g id="peaks"/><g id="ticks"/><g id="roiBox"/></svg></div>'+
+ '<div class="row"><select id="trace">'+opts([['detected','检测曲线 · 扣背景'],['smooth','平滑强度'],['raw','原始 RGB 均值']],'detected')+'</select><label><input type="checkbox" id="showPeaks" checked>候选</label><label><input type="checkbox" id="rejected">过滤原因</label></div>'+
+ '<p id="roiInfo"></p><p>拖动四边调范围，顶部横柄平移。点击条带或曲线补点，拖圆点修正。</p></div>'+
+ '<div class="stack matchBox"><div class="pair"><label>规格<select id="spec">'+opts([['','手动填写 bp'],...ps.map((p,i)=>[i,p.name])],active?ps.indexOf(active):'')+'</select></label><label>方向<select id="direction"><option value="1">上大下小 ↓</option><option value="-1">上小下大 ↑</option></select></label></div>'+
+ '<div class="pair"><select id="mode">'+opts([['conservative','保守 · Conservative'],['balanced','均衡 · Balanced'],['sensitive','灵敏 · Sensitive']],prev.mode||'balanced')+'</select>'+btn('rescan','重新检测此道')+'</div>'+
+ '<details id="advanced"><summary>高级设置</summary><div class="params"><label>灵敏度<input id="sensitivity" type="number" min=".2" max="5" step=".1" value="'+esc(prev.sensitivity||1)+'"></label><label>最小间距 px<input type="number" id="distance" min="1" max="10000" value="'+esc(prev.distance||Math.max(4,Math.round(width*.18),Math.round(h*.006)))+'"></label><label>平滑 px · 0 自动<input type="number" id="smoothing" min="0" max="40" step=".1" value="'+esc(prev.smoothing||0)+'"></label></div>'+
+ btn('usePeaks','替换全部可见刻度及 bp','danger')+'</details><p id="scanStatus">正在检测…</p><div id="rejectList" hidden></div>'+
  '<div id="choices"></div><div class="pair">'+btn('subset','按勾选顺序建议')+btn('infer','按锚点建议')+'</div>'+
- '<p>勾选可见规格，或手填至少两个已知 bp 作锚点。仅在锚点之间建议，留空表示未知。请逐一核对后确认。</p>'+
- '<div class="tickrow"><b>Y 像素</b><b>bp / 锚点</b><b>建议 bp</b></div><div id="tickList"></div>'+
+ '<p>按实际可见条带勾选规格，或先填写至少两个已知 bp。未知留空。</p>'+
+ '<div class="row"><b>刻度草稿</b><span class="spacer"></span>'+btn('backPeak','撤销')+btn('nextPeak','重做')+'</div>'+
+ '<div class="tickrow"><b>Y 像素</b><b>bp / 锚点</b><b>建议</b><b>来源</b></div><div id="tickList"></div>'+
  '<p id="feedback" class="warn"></p><div class="flex">'+btn('takeAll','勾选全部建议')+'<div class="spacer"></div>'+btn('close','取消')+btn('commit','确认此道及勾选映射','primary')+'</div></div></div>',true)
  const svg=$('#roi'),list=$('#tickList'),specNow=()=>ps[$('#spec').value],direction=()=>+$('#direction').value
  const order=()=>ticks.sort((a,b)=>a.y-b.y)
  const yPos=t=>600*(t-top)/h
  const yValue=e=>clamp(round(top+svgPoint(svg,e).y*h/600),top,bottom-.1)
  function drawTicks(){
-  $('#ticks').innerHTML=ticks.map((t,i)=>'<g data-index="'+i+'" transform="translate(0 '+yPos(t.y)+')"><path d="M 6 0 H 325" stroke="#6de0d0" stroke-dasharray="3 4" opacity=".6"/><circle cx="115" r="6" fill="#61edda"/><text x="274" y="4" fill="'+(t.guess?'#ffd578':'white')+'">'+(t.bp||t.guess||'?')+'</text></g>').join('')
+  $('#ticks').innerHTML=ticks.map((t,i)=>'<g data-index="'+i+'" transform="translate(0 '+yPos(t.y)+')"><path d="M 6 0 H 325" stroke="#6de0d0" stroke-dasharray="3 4" opacity=".6"/><circle cx="115" r="'+(5/Math.sqrt(+$('#roiZoom').value))+'" fill="'+(!t.auto?'#fff':t.confidence==='low'?'#ffcb78':'#61edda')+'"/><text x="274" y="3" font-size="'+(12/Math.sqrt(+$('#roiZoom').value))+'" fill="'+(t.guess?'#ffd578':'white')+'">'+esc(t.bp||t.guess||'?')+'</text></g>').join('')
  }
  function clear(){
   $('#feedback').textContent=''
@@ -867,7 +860,7 @@ function assistant(preset){
  }
  function render(){
   order();drawTicks()
-  list.innerHTML=ticks.map((t,i)=>'<div class="tickrow"><input type="number" data-y="'+i+'" step=".1" value="'+round(t.y)+'"><input type="number" min="1" data-bp="'+i+'" placeholder="?" value="'+esc(t.bp)+'"><label class="proposed">'+(t.guess?'<input type="checkbox" data-take="'+i+'" '+(t.take?'checked':'')+'>'+t.guess:'')+'</label><button data-drop="'+i+'" title="删除位置">×</button></div>').join('')
+  list.innerHTML=ticks.map((t,i)=>'<div class="tickrow"><input type="number" data-y="'+i+'" step=".1" value="'+round(t.y)+'"><input type="number" min="1" data-bp="'+i+'" placeholder="?" value="'+esc(t.bp)+'"><label class="proposed">'+(t.guess?'<input type="checkbox" data-take="'+i+'" '+(t.take?'checked':'')+'>'+t.guess:'')+'</label><span class="source '+(t.auto?t.confidence||'low':'verified')+'" title="'+esc(t.flags?.join(' · '))+'">'+(!t.auto?'人工':t.confidence==='high'?'高':'低')+(t.flags?.length?' ⚑':'')+'</span><button data-drop="'+i+'" title="删除位置">×</button></div>').join('')
  }
  function options(){
   clear()
@@ -876,57 +869,144 @@ function assistant(preset){
  }
  $('#spec').onchange=options
  $('#direction').onchange=$('#choices').onchange=()=>{clear();drawTicks()}
+ function snap(){return {...structuredClone({ticks,removed,box,lastScan}),scan}}
+ function keep(){past.push(snap());if(past.length>20)past.shift();future=[]}
+ function move(from,to){
+  if(!from.length)return
+  ++request;to.push(snap());({ticks,removed,box,lastScan,scan}=from.pop())
+  $('[data-do=commit]').disabled=false
+  if(scan){
+   for(const k of ['mode','sensitivity','smoothing','distance'])$('#'+k).value=lastScan[k]
+   paintScan()
+  }
+  render()
+ }
+ $('[data-do=backPeak]').onclick=()=>move(past,future)
+ $('[data-do=nextPeak]').onclick=()=>move(future,past)
+ list.onfocusin=e=>{if(e.target.type==='number')keep()}
  list.oninput=e=>{
   const a=e.target.dataset
   if(a.take!=null){ticks[a.take].take=e.target.checked;return}
-  if(a.bp!=null){clear();ticks[a.bp].bp=e.target.value;drawTicks()}
+  if(a.bp!=null){clear();ticks[a.bp].auto=false;ticks[a.bp].bp=e.target.value;drawTicks()}
  }
  list.onchange=e=>{
   const i=e.target.dataset.y
-  if(i!=null){clear();ticks[i].y=clamp(+e.target.value,top,bottom-.1);render()}
+  if(i!=null){clear();ticks[i].auto=false;ticks[i].y=clamp(+e.target.value,top,bottom-.1);render()}
  }
- list.onclick=e=>{const i=e.target.dataset.drop;if(i!=null){clear();ticks.splice(+i,1);render()}}
+ list.onclick=e=>{const i=e.target.dataset.drop;if(i!=null){keep();clear();removed.push(ticks[i].y);ticks.splice(+i,1);render()}}
  svg.onpointerdown=e=>{
+  if(!scan||$('[data-do=commit]').disabled)return
+  const handle=e.target.dataset.handle
+  if(handle){
+   keep();resize={handle,box:box.slice(),p:svgPoint(svg,e)}
+   svg.setPointerCapture(e.pointerId);return
+  }
+  keep()
   const id=e.target.closest('[data-index]')?.dataset.index
   clear()
-  if(id==null){grab={y:yValue(e),bp:'',id:uid()};ticks.push(grab)}
-  else grab=ticks[id]
+  if(id==null){
+   const y=yValue(e)
+   // Clicking an existing curve peak selects it instead of creating a duplicate.
+   grab=ticks.find(t=>Math.abs(t.y-y)<Math.max(.5,h/600*3/svg.getScreenCTM().a))
+   if(!grab){grab={y,bp:'',id:uid()};ticks.push(grab)}
+   else list.children[ticks.indexOf(grab)]?.scrollIntoView({block:'nearest'})
+  }
+  else {grab=ticks[id];grab.auto=false}
   svg.setPointerCapture(e.pointerId);drawTicks()
  }
- svg.onpointermove=e=>{if(grab){grab.y=yValue(e);drawTicks()}}
- svg.onpointerup=svg.onpointercancel=()=>{grab=null;render()}
+ svg.onpointermove=e=>{
+  if(resize){
+   const {handle,box:start,p}=resize,q=svgPoint(svg,e)
+   const delta=[Math.round((q.x-p.x)/xscale),Math.round((q.y-p.y)*h/600)]
+   box=start.map((v,i)=>{
+    const j=i%2,lo=j?top:scan.bounds[0],hi=j?bottom:scan.bounds[2],min=j?8:2
+    if(handle==='move')return v+clamp(delta[j],lo-start[j],hi-start[j+2])
+    return +handle===i?clamp(v+delta[j],i<2?lo:start[i-2]+min,i<2?start[i+2]-min:hi):v
+   })
+   drawBox()
+  }else if(grab){grab.auto=false;grab.y=yValue(e);drawTicks()}
+ }
+ svg.onpointerup=svg.onpointercancel=()=>{
+  grab=null;render()
+  if(resize){resize=null;run(()=>scanLane(false))}
+ }
  $('#roiZoom').onchange=e=>{
   const strip=svg.parentElement,ratio=(strip.scrollTop+strip.clientHeight/2)/svg.clientHeight
   svg.style.height=(100*+e.target.value)+'%'
   strip.scrollTop=ratio*svg.clientHeight-strip.clientHeight/2
-  strip.scrollLeft=Math.max(0,svg.clientWidth/6-strip.clientWidth/3)
+  strip.scrollLeft=Math.max(0,svg.clientWidth/6-strip.clientWidth/3);if(scan){drawBox();drawTicks()}
  }
- async function scanLane(){
+ let xscale=1,stripX=0
+ function drawBox(){
+  const X=x=>stripX+(x-scan.bounds[0])*xscale
+  const a=X(box[0]),b=yPos(box[1]),c=X(box[2]),d=yPos(box[3])
+  const z=5/svg.getScreenCTM().a
+  const edge=(id,x,y,w,h,cursor)=>'<rect data-handle="'+id+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="2" fill="#63f5d6" fill-opacity="'+(id==='move'?1:.2)+'" style="cursor:'+cursor+'"/>'
+  $('#roiBox').innerHTML='<path fill="#0612269a" pointer-events="none" fill-rule="evenodd" d="M4 0H106V600H4Z M'+a+' '+b+'H'+c+'V'+d+'H'+a+'Z"/><rect x="'+a+'" y="'+b+'" width="'+(c-a)+'" height="'+(d-b)+'" stroke="#75f3d9" vector-effect="non-scaling-stroke" fill="none" pointer-events="none"/>'+
+   edge(0,a-1.6*z,b,2*z,d-b,'ew-resize')+edge(2,c-.4*z,b,2*z,d-b,'ew-resize')+
+   edge(1,5,Math.max(0,b-z),100,2*z,'ns-resize')+edge(3,5,Math.min(600-2*z,d-z),100,2*z,'ns-resize')+
+   edge('move',(a+c)/2-12,Math.min(d-2*z,b+2.2*z),24,1.5*z,'move')
+  $('#roiInfo').textContent='中心 X '+round((box[0]+box[2])/2)+'　宽 '+(box[2]-box[0])+' px　Y '+box[1]+' – '+box[3]
+ }
+ function paintScan(){
+  const img=$('#stripImage'),span=scan.bounds[2]-scan.bounds[0]
+  xscale=Math.min(100/span,600/h);stripX=(110-span*xscale)/2
+  for(const [k,v] of Object.entries({href:scan.preview,x:stripX,width:span*xscale,height:600}))img.setAttribute(k,v)
+  const data=scan.curves[$('#trace').value]
+  const a=Math.min(...data),b=Math.max(...data)
+  const X=i=>130+132*(data[i]-a)/(b-a||1)
+  $('#curve').setAttribute('d','M'+data.map((v,i)=>[X(i),yPos(scan.ys[i])]).join('L'))
+  const dots=(items,rejected)=>items.map(p=>{
+   const i=scan.ys.reduce((best,y,i)=>Math.abs(y-p.y)<Math.abs(scan.ys[best]-p.y)?i:best,0)
+   return '<circle cx="'+X(i)+'" cy="'+yPos(p.y)+'" r="3" fill="'+(rejected?'#fb8a94':p.confidence==='high'?'#61edda':'#ffcb78')+'"><title>'+esc(p.reason||p.flags.join(' · ')||'候选')+'</title></circle>'
+  }).join('')
+  const rejected=$('#rejected').checked
+  $('#peaks').innerHTML=($('#showPeaks').checked?dots(scan.peaks,false):'')+(rejected?dots(scan.filtered,true):'')
+  $('#rejectList').hidden=!rejected
+  $('#rejectList').textContent=scan.filtered.map(p=>'Y '+round(p.y)+' · '+p.reason).join('　')||'未过滤候选'
+  const flags=scan.peaks.filter(p=>p.flags.length)
+  $('#scanStatus').textContent=scan.peaks.length+' 个候选 · 保留人工刻度　'+(flags.length?'⚑ '+[...new Set(flags.flatMap(p=>p.flags))].join(' / '):'')
+  drawBox()
+ }
+ function mergeScan(replace=false){
+  const tolerance=Math.max(2,lastScan.distance*.65)
+  const manual=replace?[]:ticks.filter(t=>!t.auto||t.bp||t.verified)
+  if(replace)removed=[]
+  const fresh=scan.peaks.filter(p=>!manual.some(t=>Math.abs(p.y-t.y)<tolerance)&&!removed.some(y=>Math.abs(y-p.y)<tolerance))
+  ticks=manual.concat(fresh.map(p=>({id:uid(),y:p.y,auto:true,bp:'',flags:p.flags,confidence:p.confidence})))
+  clear();render()
+ }
+ async function scanLane(record=true){
+  if(record&&scan)keep()
   const n=++request,status=$('#scanStatus')
-  scan=null
-  const o={rotation:d.rotation,crop:d.crop,x:l.x,width:Math.min(l.width,d.crop[2]-d.crop[0]),sensitivity:+$('#sensitivity').value,distance:+$('#distance').value}
+  const o={rotation:d.rotation,crop:d.crop,x:l.x,width,roi:box.slice(),sensitivity:+$('#sensitivity').value,distance:+$('#distance').value,mode:$('#mode').value,smoothing:+$('#smoothing').value}
   status.textContent='正在检测…'
+  const commit=$('[data-do=commit]')
+  commit.disabled=true
   let result
   try{result=await (await post('/lane?options='+encodeURIComponent(JSON.stringify(o)),asset.blob)).json()}
-  catch(e){if(n===request&&$('#roi')===svg)status.textContent=e.message;return}
+  catch(e){if(n===request&&$('#roi')===svg){if(scan){box=scan.roi.slice();drawBox()}
+    status.textContent='检测失败，未更新候选。'+e.message}return}
+  finally{if(n===request)commit.disabled=false}
   if(n!==request||$('#roi')!==svg)return
-  scan=result
-  const width=600*(scan.bounds[2]-scan.bounds[0])/h
-  const img=$('#stripImage')
-  for(const [k,v] of Object.entries({href:scan.preview,x:(110-width)/2,width,height:600}))img.setAttribute(k,v)
-  const a=Math.min(...scan.curve),b=Math.max(...scan.curve)
-  $('#curve').setAttribute('d','M'+scan.curve.map((p,i)=>[125+140*(p-a)/(b-a||1),600*i/(scan.curve.length-1)]).join('L'))
-  $('#peaks').innerHTML=scan.positions.map(y=>'<circle cx="106" cy="'+yPos(y)+'" r="3" fill="#c1c1cb"/>').join('')
-  scan.options=o
-  status.textContent=scan.positions.length+' 个候选 · '+scan.broad.filter(Boolean).length+' 个宽峰 · 未替换草稿'
+  const first=!scan
+  scan=result;lastScan=o;paintScan();mergeScan()
+  if(first&&scan.peaks.length>=3){
+   const a=scan.peaks[0].y,b=scan.peaks.at(-1).y
+   if((b-a)<.4*h&&svg.parentElement.clientWidth>svg.clientWidth*2){
+    $('#roiZoom').value='2';$('#roiZoom').onchange({target:$('#roiZoom')})
+    svg.parentElement.scrollTop=((a+b)/2-top)/h*svg.clientHeight-svg.parentElement.clientHeight/2
+   }
+  }
  }
- $('[data-do=rescan]').onclick=()=>run(scanLane)
+ $('#trace').onchange=$('#showPeaks').onchange=$('#rejected').onchange=()=>{if(scan)paintScan()}
+ $('#mode').onchange=$('[data-do=rescan]').onclick=()=>run(()=>scanLane())
+ const setBox=v=>{if(scan){keep();box=v.slice();run(()=>scanLane(false))}}
+ $('[data-do=suggestBox]').onclick=()=>setBox(scan?.suggested)
+ $('[data-do=resetBox]').onclick=()=>setBox(fullROI)
  $('[data-do=usePeaks]').onclick=()=>{
-  if(!scan)return
-  lastScan=scan.options
-  ticks=scan.positions.map(y=>({id:uid(),y,bp:''}))
-  $('#scanStatus').textContent='已替换可见刻度草稿，取消可放弃全部改动。'
-  render()
+  if(!scan||!window.confirm('替换当前画面内所有刻度，包括已确认的 bp？可在助手中撤销。'))return
+  keep();mergeScan(true)
  }
  function check(get){
   let previous
@@ -979,7 +1059,7 @@ function assistant(preset){
   const get=t=>t.take?t.guess:t.bp
   check(get)
   if(ticks.length+outside.length>150||ticks.some((t,i)=>i&&t.y===ticks[i-1].y))throw Error('位置重复或超过 150 个刻度')
-  const next=ticks.map(t=>({id:t.id,y:t.y,bp:get(t)?+get(t):''}))
+  const next=ticks.map(t=>({id:t.id,y:t.y,bp:get(t)?+get(t):'',auto:false,verified:true}))
   modal.close()
   change(()=>{
    if(lastScan)l.lastScan=lastScan
@@ -988,5 +1068,5 @@ function assistant(preset){
   })
  })
  $('#direction').value=l.direction||1
- options();render();return scanLane()
+ options();render();return scanLane(false)
 }

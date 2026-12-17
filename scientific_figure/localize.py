@@ -8,6 +8,7 @@ from scipy.signal import find_peaks, peak_widths
 
 from gel_preview import analysis_plane, detect, peak_profile, components, edge_proposal
 from .core import read, number
+from .marker import measure
 
 
 def plane(rgb):
@@ -102,22 +103,40 @@ def lane_profile(raw, options):
     x0,y0,x1,y1=options['crop']
     x=number(options['x'],x0,x1)
     width=number(options['width'],1,x1-x0)
-    start=max(x0,int(x-width*.55))
-    end=min(x1,int(np.ceil(x+width*.55)))
-    pixels,_=read(raw,dict(crop=[start,y0,end,y1],rotate_clockwise=options['rotation']),roi_only=True)
     half=width*.34
-    v=plane(pixels[:,max(0,int(x-start-half)):int(x-start+half)+1,:3].astype(float))
-    smooth,peaks,widths,_=profile(v,width,number(options['sensitivity'],.2,5),
-                                   number(options['distance'],1,10000))
+    box=options.get('roi') or [max(x0,int(x-half)),y0,min(x1,int(x+half)+1),y1]
+    a,b,c,d=box
+    if not all(type(i)==int for i in box) or not (x0<=a<c<=x1 and y0<=b<d<=y1 and d-b>=8):
+        raise ValueError('检测区域超出画面或过短')
+    start=max(x0,min(a,int(x-width*1.6)))
+    end=min(x1,max(c,int(np.ceil(x+width*1.6))))
+    # The larger strip provides context for the visual handles only.
+    pixels,_=read(raw,dict(crop=[start,y0,end,y1],rotate_clockwise=options['rotation']),roi_only=True)
+    roi=pixels[b-y0:d-y0,a-start:c-start,:3]
+    effective_width=width if (a,c)==(max(x0,int(x-half)),min(x1,int(x+half)+1)) else (c-a)/.68
+    peaks,filtered,curves,sigma=measure(plane(roi.astype(float)),effective_width,
+          number(options['distance'],1,10000),number(options['sensitivity'],.2,5),
+          options.get('mode','balanced'),number(options.get('smoothing',0),0,40),roi.max(axis=2)>=254)
+    # Unfiltered mean of native RGB samples, separate from the analysis channel.
+    curves['raw']=roi.mean(axis=(1,2))
     if len(peaks)>150:
         raise ValueError('峰数过多，请增大峰间距或降低灵敏度')
+    for p in peaks+filtered:
+        p['y']=round(p['y']+b,2)
+    pad=max(4,round(width*.55))
+    reliable=[p for p in peaks if p['confidence']=='high']
+    suggested=[a,max(b,int(reliable[0]['y'])-pad),c,min(d,int(reliable[-1]['y'])+pad)] if len(reliable)>=3 else box
     im=Image.fromarray(pixels)
-    im.thumbnail((500,2400))
+    im.thumbnail((600,2600))
     buf=BytesIO()
-    im.save(buf,'PNG')
-    idx=np.linspace(0,len(smooth)-1,min(1400,len(smooth))).astype(int)
-    return dict(positions=(peaks+y0+.5).tolist(), broad=(np.asarray(widths)>width*.58).tolist(),
-                curve=smooth[idx].round(2).tolist(), bounds=[start,y0,end,y1],
+    im.save(buf,'PNG',compress_level=1)
+    # Include each actual peak and its native sample coordinate when downsampling.
+    idx=np.unique(np.r_[np.linspace(0,d-b-1,min(2400,d-b)).astype(int),
+                      np.array([int(p['y']-b) for p in peaks+filtered],dtype=int)])
+    return dict(positions=[p['y'] for p in peaks], peaks=peaks,filtered=filtered,
+                broad=[p['width']>width*.45 for p in peaks],sigma=sigma,
+                curves={k:v[idx].round(3).tolist() for k,v in curves.items()},
+                ys=(idx+b+.5).tolist(),roi=box,suggested=suggested,bounds=[start,y0,end,y1],
                 preview='data:image/png;base64,'+base64.b64encode(buf.getvalue()).decode())
 
 
@@ -296,6 +315,14 @@ def analyse_gel(pixels,count=None,spec=None,meta=None):
                 l['possible_marker']=False
         if not count:
             markers=regularize(markers,typical*rx)
+    # Refine only provisional ladders, not every sample column.
+    for lane in markers:
+        if lane['possible_marker']:
+            x=lane['oriented_x_px']
+            width=np.ptp(lane['oriented_span_px'])
+            strip=pixels[:,max(0,int(x-width*.34)):int(x+width*.34)+1,:3]
+            peaks,_,_,_=measure(plane(strip.astype(float)),width,max(4,round(width*.18),round(h*.006)))
+            lane['bands']=[dict(oriented_y_px=p['y'],flags=p['flags'],confidence=p['confidence']) for p in peaks[:150]]
     return dict(orientation=orientation if orientation!=180 else None,
                 edges=[round(i*(rx if j%2==0 else ry)) if i is not None else None for j,i in enumerate(edges)],
                 lanes=markers,flags=sorted(flags),tilt=angle,tilt_score=confidence)

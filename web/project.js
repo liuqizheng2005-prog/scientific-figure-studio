@@ -2,7 +2,7 @@ import {visible,clamp} from './layout.js'
 export const uid=()=>crypto.randomUUID().slice(0,10)
 export const lane=(x,label,width=70)=>({id:uid(),label,x,width,role:'sample',ticks:[],bands:[]})
 export const fields=['id','label','template','primer','condition','replicate','expected_bp','group','color']
-export const fieldNames=['Lane ID','样品名','模板','引物','实验条件','重复','预期 bp','分组','颜色']
+
 export const defaultStyle={style:'dark-premium',font:'Arial',size:100,bracket:3,gap:3}
 export function blank(meta,filename){
  return {...defaultStyle,title:'PCR Product',name:filename.replace(/\.[^.]+$/,''),lanes:[],notes:[],sim:meta.simulated,
@@ -15,7 +15,7 @@ export function candidates(d,result){
   const l=lane(c.oriented_x_px+x,marker?'M?':'L'+(i+1),c.oriented_span_px[1]-c.oriented_span_px[0])
   l.bands=c.bands.slice(0,150).map(b=>b.oriented_y_px+y)
   l.low=c.confidence==='low'
-  if(marker){l.pendingMarker=true;l.score=c.ladder_score;l.role='ladder';l.ticks=l.bands.map(y=>({id:uid(),y,bp:''}))}
+  if(marker){l.pendingMarker=true;l.score=c.ladder_score;l.role='ladder';l.ticks=l.bands.map((y,j)=>({id:uid(),y,bp:'',auto:true,confidence:c.bands[j].confidence}))}
   return l
  })
  d.reviewed=false
@@ -28,7 +28,7 @@ export function saveProject(d,asset,scene,version){
   image:{rotate_clockwise:d.rotation,crop:d.crop},lanes:[],groups:[],ladder_ticks:[]}
  let previous=null
  for(const l of ls){
-  const item={id:l.id,x:l.x,label:l.label||l.id,role:l.role}
+  const item={id:l.id,x:l.x,label:l.label||('L'+(panel.lanes.length+1)),role:l.role}
   for(const k of ['primer','condition','template','group','replicate'])if(l[k])item[k]=l[k]
   if(l.expected_bp&&l.role==='sample')item.expected_bp=Number(l.expected_bp)
   if(l.x>x0)item.span=[Math.max(x0,l.x-l.width/2),Math.min(x1,l.x+l.width/2)]
@@ -58,7 +58,7 @@ export function restore(p,asset,settings){
  if(a.image?.levels||a.image?.display==='grayscale'||a.expected?.length||a.groups?.some(g=>g.level>1))throw Error('旧项目包含特殊显示、旧长度字段或多层括号，请用原 CLI 打开')
  const d=blank(asset.meta,asset.name)
  if(p.editor){
-   if(Object.hasOwn(p.editor,'__proto__')||!['0.1.0',settings.version].includes(p.studio_version))throw Error('不支持此 Studio 版本')
+   if(Object.hasOwn(p.editor,'__proto__')||!['0.1.0','0.1.1',settings.version].includes(p.studio_version))throw Error('不支持此 Studio 版本')
    Object.assign(d,p.editor)
  }else{
    d.title=a.title||d.title
@@ -87,6 +87,7 @@ export function restore(p,asset,settings){
 }
 export function validate(d){
  if(d.lanes.length>120||d.notes.length>100)throw Error('标注数量超出单面板范围')
+ if(Object.values(d.groupColors||{}).some(c=>!/^#[0-9a-f]{6}$/i.test(c)))throw Error('分组颜色无效')
  const ids=new Set()
  if(d.notes.some(n=>!Number.isFinite(n.x)||!Number.isFinite(n.y)||!Number.isFinite(n.size)||!/^#[0-9a-f]{6}$/i.test(n.color)))throw Error('文字参数无效')
  for(const l of d.lanes){
@@ -100,23 +101,30 @@ export function validate(d){
   }
  }
 }
-export function importTable(rows,d){
- const ls=visible(d), w=d.crop[2]-d.crop[0]
- rows.forEach((r,i)=>{
-  if(i>=ls.length){
-    let gx=d.crop[0],end=d.crop[2],gap=0
-    for(const x of [...ls.map(l=>l.x).sort((a,b)=>a-b),end]){
-     if(x-gx>gap){gap=x-gx;end=gx+gap/2}
-     gx=x
-    }
-    const l=lane(end,'',clamp(w/rows.length*.65,2,w))
-    ls.push(l);d.lanes.push(l)
+export const kinds=[['sample','Sample'],['ladder','Marker'],['nc','Negative Control (NC)'],['pc','Positive Control (PC)'],['blank','Blank']]
+export const kindOf=l=>l.role==='ladder'?'ladder':l.kind||'sample'
+export function changeKind(l,k){
+ if(kindOf(l)===k)return
+ if(k==='ladder'){
+  l.sampleLabel=l.label;l.label='M';l.role='ladder';l.pendingMarker=false
+  l.ticks=l.previousTicks||(l.bands||[]).map(y=>({id:uid(),y,bp:'',auto:true}))
+  delete l.previousTicks
+  l.sampleColor=l.color;l.color=''
+ }else{
+  if(l.role==='ladder'){
+   l.previousTicks=l.ticks;l.ticks=[];l.label=l.sampleLabel||'';l.pendingMarker=false
+   l.color=l.sampleColor||''
   }
-  const l=ls[i]
-  r.forEach((value,k)=>{if(k<fields.length&&(k||value))l[fields[k]]=value.trim()})
-  if(l.role==='ladder')l.expected_bp=''
- })
- validate(d)
+  l.role='sample'
+ }
+ l.kind=k
+}
+export function appendRows(d,n){
+ const ls=visible(d),end=d.crop[2],start=ls.at(-1)?.x??d.crop[0]
+ if(n+d.lanes.length>120||end-start<n)throw Error('右侧空间不足或超过 120 道，请改用画布补道')
+ const step=(end-start)/(n+1)
+ for(let i=1;i<=n;i++)d.lanes.push(lane(start+i*step,'',Math.max(1,step*.68)))
+ d.reviewed=false
 }
 
 // Same pixel-edge convention and expansion as gel_coordinates.rotation_frame.

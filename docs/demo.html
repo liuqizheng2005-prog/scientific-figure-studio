@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scientific Figure Studio · 模拟操作演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:18px 3vw;background:#f5f6fb;max-width:1450px;color:#192338;font:15px/1.5 system-ui,sans-serif}
+header,nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px}header{justify-content:space-between}
+b{color:#5543c1}button{font:inherit;border:1px solid #d6daec;border-radius:8px;padding:7px 12px;background:white;cursor:pointer;color:inherit}
+button[aria-pressed=true]{background:#5543c1;color:white;border-color:#5543c1}p{margin:10px 0}
+img{display:block;width:100%;height:auto;max-height:calc(100vh - 138px);object-fit:contain;object-position:top;border-radius:10px;cursor:pointer}
+</style>
+<header><b>Scientific Figure Studio　·　v0.1.2</b><nav aria-label="操作步骤"></nav></header>
+<p aria-live="polite"></p>
+<img alt="模拟胶图的浏览器实测截图" title="点击看下一步">
+<script>
+const steps=[
+ ['sheet','1　拖选','拖选第 2 至 4 行的模板、引物和预期 bp。首行已有内容，下方两行待填。'],
+ ['fill','2　填充','按 ⌘/Ctrl+D。三列同时填入，表头随之更新。按 ⌘/Ctrl+Z 可一次撤销。'],
+ ['palette','3　选择颜色','点颜色列的色块，选择整个 Group A，再选第二个浅绿色。'],
+ ['colored','4　查看分组','Group A 的名称、括号和三条泳道同步变色。Marker 和原始荧光保持原样。'],
+ ['marker','5　定位 Marker','拖动检测框四边或上方横柄，松手后只重检当前范围。白点是已保留的位置。']
+]
+const nav=document.querySelector('nav'),img=document.querySelector('img')
+let index=0
+function show(i){
+ index=(i+steps.length)%steps.length
+ const [file,label,tip]=steps[index]
+ img.src=file+'.png'
+ img.alt=label+' · 模拟胶图实测截图'
+ document.querySelector('p').textContent=tip+'　← → 切换截图'
+ Array.from(nav.children).forEach((el,k)=>el.setAttribute('aria-pressed',k===index))
+}
+steps.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>show(i);nav.append(b)})
+img.onclick=()=>show(index+1)
+document.onkeydown=e=>{if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)}
+show(0)
+</script>
+</html>

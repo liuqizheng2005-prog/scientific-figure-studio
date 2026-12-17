@@ -169,3 +169,8 @@ credentials*
 !/examples/example.json
 !/examples/simulated.png
 !/docs/editor.png
+!/docs/sheet.png
+!/docs/fill.png
+!/docs/palette.png
+!/docs/colored.png
+!/docs/marker.png
