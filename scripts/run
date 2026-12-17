@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+python_bin="${SCIENTIFIC_FIGURE_PYTHON:-$(command -v python3)}"
+if [[ "$python_bin" != /* || ! -x "$python_bin" ]]; then
+    printf 'Set SCIENTIFIC_FIGURE_PYTHON to an absolute executable Python path. Tried: %s\n' "$python_bin" >&2
+    exit 1
+fi
+if [[ -n "${MPLCONFIGDIR:-}" ]]; then
+    exec "$python_bin" -B "$script_dir/figure.py" "$@"
+fi
+# Per-user temporary cache. Never trust a shared or pre-created symlink.
+cache_dir="${TMPDIR:-/tmp}/scientific-figure-mpl-$UID"
+if (umask 077; mkdir -p -- "$cache_dir") 2>/dev/null &&
+   [[ -d "$cache_dir" && -O "$cache_dir" && ! -L "$cache_dir" && -w "$cache_dir" ]] &&
+   [[ ! -e "$cache_dir/matplotlibrc" ]] &&
+   [[ "$(LC_ALL=C ls -ld "$cache_dir" | cut -c1-10)" == drwx------ ]]; then
+    export MPLCONFIGDIR="$cache_dir"
+    exec "$python_bin" -B "$script_dir/figure.py" "$@"
+fi
+cache_dir="$(mktemp -d "${TMPDIR:-/tmp}/scientific-figure.XXXXXXXX")"
+trap 'rm -rf -- "$cache_dir"' EXIT
+MPLCONFIGDIR="$cache_dir" "$python_bin" -B "$script_dir/figure.py" "$@"

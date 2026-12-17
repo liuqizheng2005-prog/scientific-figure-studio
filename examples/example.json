@@ -1,0 +1,172 @@
+{
+  "schema_version": 1,
+  "data_kind": "simulated",
+  "appearance": {
+    "style": "dark-premium",
+    "font": "Arial"
+  },
+  "export": {
+    "formats": [
+      "svg",
+      "png",
+      "pdf"
+    ],
+    "dpi": 600
+  },
+  "panels": [
+    {
+      "id": "A",
+      "title": "PCR Product",
+      "source": {
+        "path": "simulated.png",
+        "sha256": "12b0ebabb787fe3a6a38ad1161377d135daec38b2080be9d6e385344f245a0e4"
+      },
+      "image": {
+        "rotate_clockwise": 0
+      },
+      "lanes": [
+        {
+          "id": "M",
+          "label": "M",
+          "x": 80,
+          "role": "ladder",
+          "span": [
+            32,
+            128
+          ]
+        },
+        {
+          "id": "1",
+          "label": "A1",
+          "x": 240,
+          "primer": "P1/P2",
+          "expected_bp": 750,
+          "group": "Sample A"
+        },
+        {
+          "id": "2",
+          "label": "A2",
+          "x": 400,
+          "primer": "P1/P2",
+          "expected_bp": 750,
+          "group": "Sample A"
+        },
+        {
+          "id": "3",
+          "label": "A3",
+          "x": 560,
+          "primer": "P1/P2",
+          "expected_bp": 750,
+          "group": "Sample A"
+        },
+        {
+          "id": "4",
+          "label": "B1",
+          "x": 720,
+          "primer": "P3/P4",
+          "expected_bp": 1250,
+          "group": "Sample B"
+        },
+        {
+          "id": "5",
+          "label": "B2",
+          "x": 880,
+          "primer": "P3/P4",
+          "expected_bp": 1250,
+          "group": "Sample B"
+        },
+        {
+          "id": "6",
+          "label": "B3",
+          "x": 1040,
+          "primer": "P3/P4",
+          "expected_bp": 1250,
+          "group": "Sample B"
+        },
+        {
+          "id": "7",
+          "label": "NC",
+          "x": 1200,
+          "group": "Controls"
+        },
+        {
+          "id": "8",
+          "label": "PC",
+          "x": 1360,
+          "group": "Controls",
+          "expected_bp": 750
+        }
+      ],
+      "groups": [
+        {
+          "label": "Sample A",
+          "lanes": [
+            "1",
+            "2",
+            "3"
+          ],
+          "level": 1
+        },
+        {
+          "label": "Sample B",
+          "lanes": [
+            "4",
+            "5",
+            "6"
+          ],
+          "level": 1
+        },
+        {
+          "label": "Controls",
+          "lanes": [
+            "7",
+            "8"
+          ],
+          "level": 1
+        }
+      ],
+      "ladder_ticks": [
+        {
+          "lane": "M",
+          "y": 79,
+          "bp": 5000
+        },
+        {
+          "lane": "M",
+          "y": 122,
+          "bp": 4000
+        },
+        {
+          "lane": "M",
+          "y": 174,
+          "bp": 3000
+        },
+        {
+          "lane": "M",
+          "y": 242,
+          "bp": 2000
+        },
+        {
+          "lane": "M",
+          "y": 328,
+          "bp": 1500
+        },
+        {
+          "lane": "M",
+          "y": 430,
+          "bp": 750
+        },
+        {
+          "lane": "M",
+          "y": 559,
+          "bp": 500
+        },
+        {
+          "lane": "M",
+          "y": 704,
+          "bp": 250
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+font.size: 10
+axes.titlesize: 11
+axes.labelweight: bold
+axes.linewidth: 1.25
+axes.spines.top: False
+axes.spines.right: False
+xtick.major.width: 1.2
+ytick.major.width: 1.2
+xtick.direction: out
+ytick.direction: out
+lines.linewidth: 1.7
+lines.markersize: 5
+legend.frameon: False
+axes.prop_cycle: cycler('color', ['222222', '0072B2', 'D55E00', '009E73', 'CC79A7'])

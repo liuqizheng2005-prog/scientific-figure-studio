@@ -1,0 +1,54 @@
+{
+  "dark-premium": {
+    "name": "Gel Dark Premium",
+    "canvas": "#191919",
+    "text": "#F2F1EF",
+    "secondary": "#D6D5D1",
+    "guide": "#CFCECA",
+    "guide_on_gel": "#FFF8DC",
+    "groups": ["#E8C589", "#9AC6BA", "#A2C5E6"],
+    "type_pt": {"title": 17, "lane": 12, "metadata": 9, "tick": 9},
+    "padding_pt": 9,
+    "line_pt": 0.65,
+    "panel_long_pt": 375
+  },
+  "publication": {
+    "name": "Gel Publication",
+    "canvas": "#FFFFFF",
+    "text": "#191919",
+    "secondary": "#444444",
+    "guide": "#4A4A4A",
+    "guide_on_gel": "#343434",
+    "groups": [],
+    "type_pt": {"title": 13, "lane": 9, "metadata": 7.5, "tick": 7.5},
+    "padding_pt": 8,
+    "line_pt": 0.55,
+    "panel_long_pt": 352
+  },
+  "lab-report": {
+    "name": "Gel Lab Report",
+    "canvas": "#F1F4F7",
+    "text": "#213244",
+    "secondary": "#42586A",
+    "guide": "#506477",
+    "guide_on_gel": "#394F63",
+    "groups": ["#805423", "#256460", "#315C87"],
+    "type_pt": {"title": 15, "lane": 10.5, "metadata": 8.5, "tick": 8},
+    "padding_pt": 11,
+    "line_pt": 0.7,
+    "panel_long_pt": 365
+  },
+  "presentation": {
+    "name": "Gel Presentation",
+    "canvas": "#10202D",
+    "text": "#F8FAFC",
+    "secondary": "#D4E1E8",
+    "guide": "#DBE9F1",
+    "guide_on_gel": "#FFF8DC",
+    "groups": ["#FFD38D", "#86DDCE", "#A7D3FA"],
+    "type_pt": {"title": 22, "lane": 16, "metadata": 12, "tick": 11},
+    "padding_pt": 14,
+    "line_pt": 1,
+    "panel_long_pt": 410
+  }
+}

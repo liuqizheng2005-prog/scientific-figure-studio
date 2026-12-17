@@ -1,0 +1,10 @@
+font.size: 14
+axes.titlesize: 17
+axes.labelsize: 15
+axes.linewidth: 1.3
+axes.spines.top: False
+axes.spines.right: False
+lines.linewidth: 2.4
+lines.markersize: 8
+legend.frameon: False
+axes.prop_cycle: cycler('color', ['0072B2', 'D55E00', '009E73', 'CC79A7', '000000'])
