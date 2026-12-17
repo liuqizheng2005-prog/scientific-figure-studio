@@ -18,7 +18,7 @@ from matplotlib import pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib import font_manager
 
-VERSION = '0.1.3'
+VERSION = '0.1.4'
 LOCK = Lock()
 THEMES = json.loads((ROOT/'assets/gel-styles.json').read_text())
 FONTS = {f.name for f in font_manager.fontManager.ttflist}
@@ -86,9 +86,9 @@ def color(s):
 
 def export(project, fmt='svg'):
     """Return bytes. Replays the reviewed Studio snapshot without re-detecting."""
-    if fmt not in ('png','svg','pdf') or project.get('studio_version') not in ('0.1.0', '0.1.1', '0.1.2', VERSION):
+    if fmt not in ('png','svg','pdf') or project.get('studio_version') not in ('0.1.0', '0.1.1', '0.1.2', '0.1.3', VERSION):
         raise ValueError('不支持的格式或版本')
-    if project.get('studio_version') in ('0.1.2', VERSION):
+    if project.get('studio_version') in ('0.1.2', '0.1.3', VERSION):
         editor=project['editor']
         axis=int(bool(editor.get('horizontal')))
         x0,x1=editor['crop'][axis::2]

@@ -6,7 +6,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-smoke-'))
 ;(async()=>{
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true})
  try{
- const page=await browser.newPage({viewport:{width:1440,height:940},acceptDownloads:true})
+ const page=await browser.newPage({locale:process.env.STUDIO_LOCALE||'zh-CN',viewport:{width:1440,height:940},acceptDownloads:true})
  page.setDefaultTimeout(6000)
  const errors=[],posts=[]
  page.on('pageerror',err=>{console.log(err);errors.push(err.message)})
@@ -41,9 +41,9 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-smoke-'))
  await page.waitForFunction(()=>document.querySelector('#dims').textContent.startsWith('1440'))
  const baseline=posts.length
  await tool('lane');await page.mouse.click(...await pos(1200/1440,.4))
- assert.match(await page.locator('#status').textContent(),/9 条/)
+ assert.match(await page.locator('#status').textContent(),/9 (?:条|lanes)/)
  await click('delete')
- assert.match(await page.locator('#status').textContent(),/8 条/)
+ assert.match(await page.locator('#status').textContent(),/8 (?:条|lanes)/)
  await click('undo');await click('redo');await click('undo')
  await drag(await pos(240/1440,.5),await pos(258/1440,.5))
  assert.ok(+await field('l.x').inputValue()>250)

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Scientific Figure Studio · 实验室快速指南</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fb;color:#1c2b44;font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1060px;margin:auto;padding:32px 24px 60px}header{color:white;background:#202b48;padding:35px 40px;border-radius:20px}
+header b{font-size:14px;letter-spacing:2px;color:#a8eae2}h1{font-size:clamp(24px,4vw,40px);line-height:1.28;margin:14px 0}h2{font-size:24px;margin:0 0 14px}h3{margin:8px 0;font-size:18px}p{margin:9px 0}
+header p{color:#e4ebfd}a{color:#4441b7;text-underline-offset:4px}nav{display:flex;gap:22px;flex-wrap:wrap;padding:16px 8px}
+section{margin-bottom:20px;border:1px solid #dfe4ee;border-radius:18px;background:white;padding:30px}
+em{display:inline-block;background:#edecff;color:#4740ad;font-style:normal;font-weight:650;padding:0 7px;border-radius:5px}
+aside{background:#e9f8f5;border-left:4px solid #21978e;padding:12px 18px;border-radius:6px;margin-top:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:20px 0}.os{background:#f6f7fb;border-radius:12px;padding:18px 22px}
+.os strong{display:block;font-size:18px;color:#4943b5;overflow-wrap:anywhere}ol{margin:8px 0;padding-left:1.5em}li{margin-bottom:9px}
+figure{margin:18px 0 0}img{display:block;max-width:100%;height:auto;border:1px solid #dde3ed;border-radius:9px}figcaption,footer{color:#55667f;font-size:14px;margin-top:8px}
+summary{cursor:pointer;font-weight:650;padding:8px 0}details{border-top:1px solid #e1e7f1;padding:5px 0}details p{padding:0 10px 8px}
+@media(max-width:700px){main{padding:12px}.grid{grid-template-columns:1fr}section,header{padding:20px}nav{gap:12px;font-size:14px}}
+@media print{body{background:white;font-size:11pt}main{padding:0}header,header p,header b{color:#17223b;background:none}nav{display:none}section{border:0;padding:0}figure,.os{break-inside:avoid}img{max-height:15cm;margin:auto}}
+header a{color:#aff1ed}header .lang{float:right}header{overflow-wrap:anywhere}h1{clear:both}body{overflow-wrap:anywhere} @media print{details>*{display:block!important}}
+</style>
+<main><header><span class="lang"><a href="User_Guide.html" lang="en">English</a>　|　简体中文</span><b>LAB EDITION　 /　 v0.1.4</b><h1>Scientific Figure Studio</h1><p>从第一次启动到保存第一张胶图。全部编辑在本机完成，浏览器就是工作界面。</p></header>
+<nav><a href="#start">首次启动</a><a href="#gel">导入与定位</a><a href="#marker">Marker 助手</a><a href="#edit">表格与样式</a><a href="#save">保存与退出</a><a href="#faq">遇到问题</a></nav>
+<section id="start"><h2>01　完整解压，双击启动</h2>
+<p>把 ZIP 保存到自己的电脑。Mac 双击 ZIP，Windows 右键选择「全部解压缩」。打开解压后的文件夹，保留里面的全部内容。首次启动请联网。</p>
+<div class="grid"><div class="os"><h3>macOS</h3><strong>Start_Mac.command</strong><p>在访达中双击这个文件。会出现一个“终端”窗口，请保持打开。</p></div>
+<div class="os"><h3>Windows</h3><strong>Start_Windows.bat</strong><p>双击这个文件。隐藏扩展名时，选择名称为 Start_Windows 的批处理文件。无需以管理员身份运行。</p></div></div>
+<p>等待下载和安装完成。看到工作室页面后，启动窗口可以最小化。若浏览器未自动打开，复制窗口中以 <b>http://127.0.0.1</b> 开头的完整网址，包括端口，粘贴到浏览器地址栏。</p>
+<aside><b>已经打开编辑器？</b> 跳到第 02 步。以后直接双击同一文件，环境完整时可离线使用。</aside>
+<h3 style="margin-top:22px">只有提示找不到兼容 Python 时才需要安装</h3>
+<p>选择官方 <b>64 位标准版 CPython 3.11–3.14</b>，新装建议选 3.14 系列。无需指定末尾的小版本。请选择正式版，避开预览版、实验构建和嵌入式压缩包。</p>
+<ol><li>Mac 打开 <a href="https://www.python.org/downloads/macos/">Python 官方 Mac 下载页</a>，选相应版本的 macOS 64-bit universal2 installer。打开 .pkg 按提示安装。如附带 Install Certificates.command，请按安装器说明运行。</li>
+<li>Windows 打开 <a href="https://www.python.org/downloads/windows/">Python 官方 Windows 下载页</a>，常见 Intel / AMD 电脑选择 Windows installer (64-bit)。如有 Add Python to PATH 选项请勾选，再选 Install Now。使用 Python 安装管理器时，请确认已安装对应的 Python 运行时。</li>
+<li>安装完成后关闭原启动窗口，回到解压文件夹，重新双击启动文件。软件会自建独立环境，不需要手动安装任何绘图包。</li></ol>
+</section>
+<section id="gel"><h2>02　先用模拟胶图练习</h2>
+<p>右上角可切换简体中文和 English。浏览器会记住选择，图件内容、缩放、选区和撤销历史保持不变。首次打开已有带 <b>SIMULATED</b> 字样的示例。可以直接编辑，或点击 <em>导入胶图</em>，选择「Examples」中的「simulated.png」从头练习。切换图片前先保存需要的项目。</p>
+<figure><a href="guide/zh-CN-editor.png"><img src="guide/zh-CN-editor.png" alt="模拟胶图编辑器，顶部为校正和裁剪工具，右侧为属性栏"></a><figcaption>顶部处理整图，左侧选择工具，右侧改属性。点击截图可查看原尺寸。</figcaption></figure>
+<ol><li>确认方向。按需用 90° 按钮转正，在 <em>图像校正</em> 里打开前后对照。参考不一致时先核对，加样孔或 Marker 不清晰可手动画两点参考线，也可跳过。</li>
+<li>选择 <em>自动裁剪</em>，拖动边和角，保留加样孔、弱带及需要的空泳道，再确认范围。照片已经合适可以跳过。</li>
+<li>核对已有候选。需重新识别时点击 <em>自动识别</em>。已知总数时用「泳道定位」，可手动补空道或拖动修正。确认 M? 和实际泳道后点击「已核对候选位置」。</li></ol>
+<aside>校正与裁剪保留已有标注。重新识别全图会替换泳道，填写信息后请优先用单泳道重检。普通滚轮平移，按住 ⌘ 或 Ctrl 滚轮缩放，空格加拖动移动画布。</aside></section>
+<section id="marker"><h2>03　匹配 Marker，核对实际条带</h2>
+<p><b>有实验室规格库时</b>，点击顶部 <em>规格库</em> → <em>导入 JSON</em>，选择同事分享的规格文件，核对后确认追加。没有文件时，可按厂家资料新增规格。练习可用「Examples」中的「Practice.markers.json」。模拟规格只供练习。</p>
+<ol><li>点选真实 Marker 泳道，在右侧核对泳道类型，点击 <em>识别与匹配条带</em>。</li><li>拖动检测框边缘，观察曲线和原图。点击条带补点，拖动圆点修正，移除误检。</li><li>选择已核对的规格，只勾选可见条带，也可以提供至少两个已知 bp 锚点。逐项核对后确认。不能确定的 bp 留空。</li></ol>
+<figure><a href="guide/zh-CN-marker.png"><img src="guide/zh-CN-marker.png" alt="左侧检测框及曲线，右侧规格和刻度草稿"></a><figcaption>示例有 8 条模拟带。不同 Marker 需要分别定位。</figcaption></figure></section>
+<section id="edit"><h2>04　批量填写，再调整样式</h2>
+<p>点 <em>泳道表</em>，从首个样品格开始粘贴 Excel 中的内容。先对照表头，避免覆盖 Marker。用相同分组名让相邻泳道共享括号。预期 bp 只填正整数。</p>
+<figure><a href="guide/zh-CN-sheet.png"><img src="guide/zh-CN-sheet.png" alt="模拟泳道表的矩形选择区域"></a><figcaption>拖选一列中需要配色的单元格，点击「配色」并选择「仅选中文字」。</figcaption></figure>
+<p>单击文字或括号，在右侧修改字体、颜色或线型。双击文字改内容。按住 Shift 点选同类对象可批量修改。用 ⌘/Ctrl + Z 撤销。</p>
+<h3>分别编辑 Expected 和 bp</h3><p>双击 Expected，输入 Expected product size 并按回车。单击文字，在「属性」中改变字体、字号、粗斜体和颜色。左侧留白随文字调整。点击 bp 可单独设置样式或隐藏，单位和真实刻度值保持不变。通过「图层」找回隐藏文字，在属性中恢复默认样式。SIMULATED 是模拟数据提示，无法作为普通标注隐藏。</p>
+<figure><a href="guide/zh-CN-expected.png"><img src="guide/zh-CN-expected.png" alt="选中预期长度标题并修改字体和颜色"></a><figcaption>预期长度来自用户填写的实验信息，不能作为条带实测值。</figcaption></figure>
+<figure><a href="guide/zh-CN-unit.png"><img src="guide/zh-CN-unit.png" alt="选中独立的 bp 单位标题"></a><figcaption>单独修改 bp，保留预期长度标题样式和 Marker 刻度。</figcaption></figure></section>
+<section id="save"><h2>05　保存、分享与退出</h2>
+<ol><li><em>保存项目</em> 下载包含原图的 .studio.json。下次通过「打开」继续编辑。下载位置由浏览器决定，建议另存到自己的实验目录，并使用不同的版本名。</li>
+<li><em>导出</em> 可选择 PNG 图片、可编辑 SVG 或 PDF。若被提示复核，请先检查泳道位置、M? 和文本间距。要继续在 Studio 编辑，请保留完整项目 JSON。</li>
+<li>确认文件已经保存后，关闭网页，回到启动窗口按 <b>Ctrl+C</b>，Mac 也用 Control 键。Windows 如询问是否终止批处理，按 Y 再回车。以后双击同一个启动文件即可。</li></ol>
+<aside>原图和标注经过本机服务处理。完整项目含实验数据，请按实验室规定保管。给同事安装时转发原始 ZIP。切勿把已经使用过的整个软件目录重新打包转发。</aside></section>
+<section><h2>数据保护与兼容性</h2><p>网页支持单面板、单排泳道的单帧胶图，最多 40 MiB、3200 万像素。自动定位只提供候选，无法判定实验结果。只进行整图刚性旋转和裁剪，避免反复插值。保留原始文件，复核弱带、空道和反光。不要用文字遮挡信号。</p><p>可打开 v0.1.0 至 v0.1.3 的完整 Studio 项目。请另存新版，旧版可能无法打开新版项目。跨电脑编辑请安装相同字体，手工改过的 SVG 不会回写项目。</p></section><section id="faq"><h2>常见问题</h2>
+<details open><summary>Mac 提示无法打开或权限不足</summary><p>请使用访达自带的归档实用工具重新解压原始 ZIP，保留启动文件的执行权限。若系统拦截，先核实文件来源及内容。确认可信后可按 <a href="https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac">Apple 的单项放行说明</a>，在「系统设置 → 隐私与安全性」查看该文件的「仍要打开」。如果提示损坏或含恶意软件，请停止并联系管理员。不要关闭全局安全保护。</p></details>
+<details><summary>Windows 无法启动或安全策略阻止运行</summary><p>将完整 ZIP 解压到本地较短的可写路径，避免直接在压缩包、共享盘或受保护目录运行。若单位策略限制脚本，请联系管理员核验。普通安装无需关闭防护。</p></details>
+<details><summary>提示下载失败或安装中断</summary><p>请确认网络允许访问 pypi.org 和 files.pythonhosted.org，恢复联网后再次双击。首次安装、缺失依赖或环境修复可能需要联网。详细信息在 .studio/startup.log，访达按 ⌘ + Shift + . 可显示隐藏项目。日志可能包含本机路径，分享前请检查。</p></details>
+<details><summary>端口已占用、重复启动，或规格库看似消失</summary><p>程序只监听本机，优先使用 8765。重复双击会打开已有工作室。若其他服务占用端口会改用其他号码，以窗口显示的网址为准。不同浏览器或端口的个人规格与预设可能分开存储，请使用「规格库 → 导出 JSON」备份，再按需导入。</p></details>
+<details><summary>可以换电脑或移动文件夹吗？</summary><p>先保存项目，然后在目标电脑重新解压原始 ZIP。不要搬运已生成的 .venv。安装过程使用同目录的独立 Python 环境。已损坏的环境可能被改名备份。日常使用不需要账号、云服务或额外的编程工具。</p></details>
+<details><summary>技术兼容性与源码</summary><p>启动器接受标准 64 位 CPython 3.11–3.14。项目依赖的 <a href="https://pypi.org/project/scipy/1.16.0/">SciPy 1.16</a> 要求至少 3.11。系统还需要能获得对应平台的预编译包。macOS 已验证，Windows 启动脚本未在 Windows 实机验证。网页源码和 Python 核心在 Program 内，Quick_Start.ipynb 仅供查阅。</p></details>
+</section><footer>Scientific Figure Studio　/　Lab Edition 0.1.4　 ·　图示均使用模拟数据。指南可离线阅读，外部帮助链接需联网。</footer></main></html>

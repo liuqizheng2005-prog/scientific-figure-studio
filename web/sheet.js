@@ -1,10 +1,10 @@
+import {ui,laneKind,matchesKind} from './i18n.js'
 import {visible,clamp} from './layout.js'
 import {objectId,override} from './objects.js'
 import {appendRows,validate,kindOf,kinds,changeKind} from './project.js'
 const $=s=>document.querySelector(s)
-const base=[['kind','类型',112],['label','样品名称',143],['template','模板',115],['primer','引物',126],['expected_bp','预期 bp',88],['group','分组',120],['color','颜色',84]]
-const extra=[['condition','实验条件',122],['replicate','重复编号',92]]
-const kindNames=Object.fromEntries(kinds)
+const base=[['kind','typeAlt',112],['label','sampleName',143],['template','template',115],['primer','primerPairAlt',126],['expected_bp','expectedBp',88],['group','group',120],['color','colorAlt',84]]
+const extra=[['condition','experimentalConditions',122],['replicate','replicate',92]]
 const palettes={
  'Studio Premium':['#E5C17A','#86B9AD','#8DBCE5','#C6A0D5','#E59A8C','#EEEEEE'],
  'Nature-inspired':['#4C78A8','#E07B67','#59A89C','#E3BA62','#9B88BC','#858585'],
@@ -48,7 +48,7 @@ export function createSheet(api){
    cell(i,0)?.parentElement.firstElementChild.classList.add('chosen')
   }
   cell(...end)?.classList.add('active')
-  $('#rangeInfo').textContent=ls().length?(b-r+1)+' 行 × '+(z-c+1)+' 列':'尚无泳道'
+  $('#rangeInfo').textContent=ls().length?(b-r+1)+ui.rows+(z-c+1)+ui.columns:ui.noLanesYet
  }
  function set(r,c,extend=false,type='cell',scroll=false){
   if(!ls().length)return
@@ -67,7 +67,7 @@ export function createSheet(api){
   if(q.right>p.right)wrap.scrollLeft+=q.right-p.right
  }
  function value(l,k){
-  if(k==='kind')return kindNames[kindOf(l)]
+  if(k==='kind')return laneKind(kindOf(l))
   if(k==='color')return ink(l)
   return String(l[k]??'')
  }
@@ -81,24 +81,24 @@ export function createSheet(api){
    pair[1]=Math.min(pair[1],cols.length-1)
   }
   grid.innerHTML='<colgroup><col style="width:44px">'+cols.map(c=>'<col style="width:'+c[2]+'px">').join('')+'</colgroup>'+
-   '<thead><tr><th>#</th>'+cols.map((c,j)=>'<th data-c="'+j+'">'+c[1]+'<span data-size="'+j+'"></span></th>').join('')+'</tr></thead>'+
+   '<thead><tr><th>#</th>'+cols.map((c,j)=>'<th data-c="'+j+'">'+ui[c[1]]+'<span data-size="'+j+'"></span></th>').join('')+'</tr></thead>'+
    '<tbody>'+lanes.map((l,i)=>'<tr><th data-r="'+i+'">'+(i+1)+'</th>'+cols.map(([k],j)=>{
     const v=value(l,k)
     return '<td data-r="'+i+'" data-c="'+j+'" title="'+esc(v)+'">'+
-     (k==='kind'?'<select aria-label="泳道类型">'+kinds.map(([key,name])=>'<option value="'+key+'" '+(kindOf(l)===key?'selected':'')+'>'+name+'</option>').join('')+'</select>':
-      k==='color'?'<button class="chip" style="background:'+esc(v)+'" title="更改颜色"></button>':esc(v))+'</td>'
+     (k==='kind'?'<select aria-label="'+ui.laneType+'">'+kinds.map(([key,name])=>'<option value="'+key+'" '+(kindOf(l)===key?'selected':'')+'>'+laneKind(key)+'</option>').join('')+'</select>':
+      k==='color'?'<button class="chip" style="background:'+esc(v)+'" title="'+ui.changeColor+'"></button>':esc(v))+'</td>'
    }).join('')+'</tr>').join('')+'</tbody>'
   highlight()
   if(jump)reveal(cell(focus,1))
  }
  function open(){
-  dock.hidden=false;dock.classList.remove('collapsed');$('#fold').textContent='▾　泳道表'
+  dock.hidden=false;dock.classList.remove('collapsed');$('#fold').textContent=ui.laneTableAlt
   sync(api.currentId(),true)
  }
  $('#closeDock').onclick=()=>{dock.hidden=true;palette.hidden=true}
  $('#fold').onclick=()=>{
   const folded=dock.classList.toggle('collapsed')
-  $('#fold').textContent=(folded?'▸':'▾')+'　泳道表'
+  $('#fold').textContent=(folded?'▸':'▾')+ui.laneTableAltLabel
  }
  $('#extras').onchange=e=>{cols=base.concat(e.target.checked?extra:[]);sync()}
  $('#grip').onpointerdown=e=>{
@@ -120,12 +120,12 @@ export function createSheet(api){
  function write(l,k,v){
   if(k==='kind'){
    if(!v)return
-   const kind=kinds.find(([id,label])=>[id,label.toLowerCase(),label.split(' (')[0].toLowerCase()].includes(v.toLowerCase()))
-   if(!kind)throw Error('请核对类型，首列为样品名时请从样品名称列粘贴')
+   const kind=kinds.find(([id,label])=>matchesKind(id,v))
+   if(!kind)throw Error(ui.checkLaneTypesIfThe)
    changeKind(l,kind[0]);return
   }
-  if(k==='expected_bp'&&v&&l.role==='ladder')throw Error('Marker 实测刻度请在助手填写')
-  if(v.length>100)throw Error('单元格最多 100 字符')
+  if(k==='expected_bp'&&v&&l.role==='ladder')throw Error(ui.enterMarkerSizesInThe)
+  if(v.length>100)throw Error(ui.cellsAreLimitedToCharacters)
   l[k]=v
  }
  function batch(fn){
@@ -147,7 +147,7 @@ export function createSheet(api){
  }
  $('#removeRows').onclick=()=>{
   const ids=new Set(targets().map(v=>v.id))
-  if(ids.size)api.confirm('删除 '+ids.size+' 条泳道标注？','仅移除所选泳道的文字、分组和刻度。原图不变，可撤销。',()=>{
+  if(ids.size)api.confirm(ui.deleteAlt+ids.size+ui.laneAnnotations,ui.removeTextGroupsAndTicks,()=>{
    select('');commit(d=>d.lanes=d.lanes.filter(l=>!ids.has(l.id)))
   })
  }
@@ -169,7 +169,7 @@ export function createSheet(api){
    l[key]=v;preview()
   }
   input.onblur=()=>{
-   if(input.classList.contains('invalid'))toast('无效预期 bp 未写入，保留上次有效值')
+   if(input.classList.contains('invalid'))toast(ui.invalidSizeTheLastValid)
    editor=null;td.title=td.textContent=value(l,key)
    if(key==='group'||key==='template'){
     for(const [r,row] of ls().entries()){
@@ -254,14 +254,14 @@ export function createSheet(api){
   const rows=e.clipboardData.getData('text/plain').replace(/\r/g,'').replace(/\n$/,'').split('\n').map(s=>s.split('\t'))
   let [r,c,b,z]=range()
   if(/^(泳道序号|lane id|id|#)$/i.test(rows[0][0])){rows.shift();for(const row of rows)row.shift()}
-  else if(/^(样品名|样品名称|sample name|类型)$/i.test(rows[0][0]))rows.shift()
+  else if(/^(样品名|样品名称|sample name|lane type|type|类型)$/i.test(rows[0][0]))rows.shift()
   if(!rows.length)return
-  if(!c&&!kinds.some(([k,v])=>[k,v.toLowerCase()].includes(rows[0][0].toLowerCase())))c=1
+  if(!c&&!kinds.some(([k,v])=>matchesKind(k,rows[0][0])))c=1
   if(rows.length===1&&rows[0].length===1&&ls().length&&(r!==b||c!==z)){
    const v=rows[0][0].trim()
    batch((l,k)=>write(l,k,v));return
   }
-  if(rows.some(row=>row.length+c>cols.length))return toast('列数超出可见范围，请检查粘贴起点或展开条件与重复')
+  if(rows.some(row=>row.length+c>cols.length))return toast(ui.tooManyColumnsCheckThe)
   if(commit(d=>{
    if(r+rows.length>visible(d).length)appendRows(d,r+rows.length-visible(d).length)
    const all=visible(d)
@@ -284,15 +284,15 @@ export function createSheet(api){
   choice??=luminance(bg)>.5?'Nature-inspired':'Studio Premium'
   const group=first.group&&first.role!=='ladder'
   palette.hidden=false
-  palette.innerHTML='<div class="row"><strong>标注配色</strong><button id="leaveColor">✕</button></div><select id="scheme">'+Object.keys(palettes).map(k=>'<option>'+k+'</option>').join('')+'</select><div id="chips"></div>'+
-   '<div class="row"><input id="customColor" aria-label="自定义颜色" type="color"><input id="hex" maxlength="7" aria-label="HEX"><button id="useHex">设置</button></div>'+
-   (recent.length?'<div id="recentColors" title="最近的自定义色">'+recent.map(c=>'<button data-value="'+c+'" style="background:'+c+'" title="'+c+'"></button>').join('')+'</div>':'')+
-   '<select id="scope">'+(specific?'<option value="cell">仅选中文字</option><option value="type">同类信息</option>':'')+'<option value="row">'+(lanes.length>1?'所选 '+lanes.length+' 道':'当前泳道')+'</option><option value="group" '+(group?'':'disabled')+'>整个分组 '+esc(first.group||'')+'</option><option value="figure">整张图件</option></select>'+
-   '<p id="contrast"></p><div class="pair"><button id="resetInk" class="outline">恢复默认</button><button id="allInk" class="accent">整套应用</button></div>'
+  palette.innerHTML='<div class="row"><strong>'+ui.annotationColors+'</strong><button id="leaveColor">✕</button></div><select id="scheme">'+Object.keys(palettes).map((k,i)=>'<option value="'+k+'">'+[ui.studioPalette,ui.naturePalette,ui.accessiblePalette,ui.grayPalette][i]+'</option>').join('')+'</select><div id="chips"></div>'+
+   '<div class="row"><input id="customColor" aria-label="'+ui.customColor+'" type="color"><input id="hex" maxlength="7" aria-label="HEX"><button id="useHex">'+ui.set+'</button></div>'+
+   (recent.length?'<div id="recentColors" title="'+ui.recentCustomColors+'">'+recent.map(c=>'<button data-value="'+c+'" style="background:'+c+'" title="'+c+'"></button>').join('')+'</div>':'')+
+   '<select id="scope">'+(specific?'<option value="cell">'+ui.selectedTextOnly+'</option><option value="type">'+ui.sameField+'</option>':'')+'<option value="row">'+(lanes.length>1?ui.selected+lanes.length+ui.lanesAltLabel:ui.currentLane)+'</option><option value="group" '+(group?'':'disabled')+'>'+ui.entireGroup+esc(first.group||'')+'</option><option value="figure">'+ui.entireFigure+'</option></select>'+
+   '<p id="contrast"></p><div class="pair"><button id="resetInk" class="outline">'+ui.resetToDefault+'</button><button id="allInk" class="accent">'+ui.applyPalette+'</button></div>'
   const scheme=$('#scheme'),hex=$('#hex'),native=$('#customColor'),chips=$('#chips')
   function display(c){
    hex.value=native.value=c
-   $('#contrast').textContent=poorContrast(c,bg)?'与背景对比偏低，建议换色。':'整套应用按组着色，跳过 Marker。'
+   $('#contrast').textContent=poorContrast(c,bg)?ui.lowBackgroundContrastTryAnother:ui.applyPaletteColorsByGroup
   }
   function show(){
    choice=scheme.value
@@ -300,7 +300,7 @@ export function createSheet(api){
   }
   scheme.value=choice;show();scheme.onchange=show;display(specific?get().objectStyles?.[id(first,fields[0])]?.fill||ink(first):ink(first))
   function paint(c,all=false){
-   if(c&&!/^#[a-f0-9]{6}$/i.test(c))return toast('请输入 #RRGGBB')
+   if(c&&!/^#[a-f0-9]{6}$/i.test(c))return toast(ui.enterRrggbb)
    const scope=$('#scope').value,groupMode=scope==='group'
    const scale=palettes[choice].map(v=>adapt(v,bg))
    palette.hidden=true
@@ -335,7 +335,7 @@ export function createSheet(api){
      l.color=c
     }
    })
-   if(c&&poorContrast(c,bg))toast('文字与背景对比偏低，建议换色')
+   if(c&&poorContrast(c,bg))toast(ui.lowTextContrastTryAnother)
    wrap.focus({preventScroll:true})
   }
   function custom(c){
@@ -375,7 +375,14 @@ export function createSheet(api){
   const groups=get().groupColors||{}
   for(const k in groups)groups[k]=adjust(k,groups[k])
   choice=null
-  if(warn)toast('部分自定义颜色与背景对比偏低，请核对')
+  if(warn)toast(ui.someCustomColorsHaveLow)
  }
- return {open,sync,restyle}
+ function localize(){
+  $('#fold').textContent=(dock.classList.contains('collapsed')?'▸':'▾')+ui.laneTableAltLabel
+  palette.hidden=true
+  const x=wrap.scrollLeft,y=wrap.scrollTop
+  sync()
+  wrap.scrollLeft=x;wrap.scrollTop=y
+ }
+ return {open,sync,restyle,localize}
 }

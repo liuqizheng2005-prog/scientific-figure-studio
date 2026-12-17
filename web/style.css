@@ -200,3 +200,58 @@ main{grid-template-rows:minmax(0,1fr) auto}
 .objectPanel p{margin-top:7px}
 .objectPanel .row{align-self:end}
 #ui [data-oid]:hover{fill:#8276ff28}
+
+/* Keep both locales in the same canvas grid. */
+#language{width:116px;flex:none;cursor:pointer;background:var(--tint);color:var(--p);border-color:transparent;font-weight:600}
+[data-msg]{pointer-events:none}
+#props h3,#dialog .row,.objectPanel .row{flex-wrap:wrap}
+#props button:not([data-color]),#dialog button,#palette button:not([data-ink],[data-value]){
+ height:auto;min-height:34px;white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding-block:6px
+}
+#dialog .stack,#props .stack,.work>*,#dialog .row strong,#props h3{min-width:0;overflow-wrap:anywhere}
+#dialog .row strong{flex:1 1 145px}
+#props .row button[data-pick]{white-space:normal;overflow-wrap:anywhere}
+.objectPanel .row{justify-content:flex-start;gap:10px}
+#styleScope{width:126px}
+#tools{overflow-y:auto}
+#tools button{padding-inline:1px}
+#dialog .params{align-items:end}
+#dialog .params label{line-height:1.4}
+#props .form,.pair{align-items:end}
+#props .pair>button,#dialog .pair>button{align-self:stretch}
+#props .full{min-width:0}
+#dialog .markerWork .tickrow{grid-template-columns:1fr 1fr 1fr minmax(58px,.7fr) 32px}
+#dialog .matchBox{overflow-x:hidden}
+#dialog .matchBox .row b{min-width:0}
+#language:focus-visible{outline:2px solid var(--p)}
+html:lang(en) nav button{padding:0 6px;gap:5px}
+html:lang(en) nav i{margin-inline:3px}
+html:lang(en) nav{padding-inline:10px;gap:2px}
+html:lang(en) .sheetbar button{padding-inline:6px}
+@media(max-width:1380px){
+ html:lang(en) nav button{padding-inline:4px}
+ html:lang(en) nav button:is([data-do=import],[data-do=detect],[data-do=reset],[data-do=table],[data-do=presets],[data-do=guides],[data-do=crop]) svg{display:none}
+}
+@media(max-width:1200px){
+ .brand{font-size:15px}
+ #kind{display:none}
+ html:lang(en) nav button{padding-inline:3px}
+ html:lang(en) nav i{display:none}
+ html:lang(en) #rangeInfo{display:none}
+}
+@media(max-width:1100px){
+ #name{width:100px}
+ header{gap:3px}
+ #language{width:99px}
+ header button{padding-inline:5px}
+}
+#props label:has(select[data-style="font"]),#props label:has(select[data-field="d.font"]),#props label:has(select[data-field="l.kind"]){grid-column:1/-1}
+#props h3 .tag{white-space:normal}
+@media(max-width:1200px){
+ nav{padding-inline:8px;gap:1px}
+ nav button{padding-inline:5px}
+ nav i{margin-inline:3px}
+}
+@media(max-width:1080px){
+ nav button:is([data-do=import],[data-do=detect],[data-do=reset],[data-do=table],[data-do=presets],[data-do=guides],[data-do=crop]) svg{display:none}
+}

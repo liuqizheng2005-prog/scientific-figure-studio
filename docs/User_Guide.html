@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en-US"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Scientific Figure Studio · Lab Edition User Guide</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fb;color:#1c2b44;font:16px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1060px;margin:auto;padding:32px 24px 60px}header{color:white;background:#202b48;padding:35px 40px;border-radius:20px}
+header b{font-size:14px;letter-spacing:2px;color:#a8eae2}h1{font-size:clamp(24px,4vw,40px);line-height:1.28;margin:14px 0}h2{font-size:24px;margin:0 0 14px}h3{margin:8px 0;font-size:18px}p{margin:9px 0}
+header p{color:#e4ebfd}a{color:#4441b7;text-underline-offset:4px}nav{display:flex;gap:22px;flex-wrap:wrap;padding:16px 8px}
+section{margin-bottom:20px;border:1px solid #dfe4ee;border-radius:18px;background:white;padding:30px}
+em{display:inline-block;background:#edecff;color:#4740ad;font-style:normal;font-weight:650;padding:0 7px;border-radius:5px}
+aside{background:#e9f8f5;border-left:4px solid #21978e;padding:12px 18px;border-radius:6px;margin-top:16px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:20px 0}.os{background:#f6f7fb;border-radius:12px;padding:18px 22px}
+.os strong{display:block;font-size:18px;color:#4943b5;overflow-wrap:anywhere}ol{margin:8px 0;padding-left:1.5em}li{margin-bottom:9px}
+figure{margin:18px 0 0}img{display:block;max-width:100%;height:auto;border:1px solid #dde3ed;border-radius:9px}figcaption,footer{color:#55667f;font-size:14px;margin-top:8px}
+summary{cursor:pointer;font-weight:650;padding:8px 0}details{border-top:1px solid #e1e7f1;padding:5px 0}details p{padding:0 10px 8px}
+@media(max-width:700px){main{padding:12px}.grid{grid-template-columns:1fr}section,header{padding:20px}nav{gap:12px;font-size:14px}}
+@media print{body{background:white;font-size:11pt}main{padding:0}header,header p,header b{color:#17223b;background:none}nav{display:none}section{border:0;padding:0}figure,.os{break-inside:avoid}img{max-height:15cm;margin:auto}}
+header a{color:#aff1ed}header .lang{float:right}header{overflow-wrap:anywhere}h1{clear:both}body{overflow-wrap:anywhere} @media print{details>*{display:block!important}}
+</style>
+<main><header><span class="lang">English　|　<a href="使用说明.html" lang="zh-CN">简体中文</a></span>
+<b>LAB EDITION　 /　 v0.1.4</b><h1>Scientific Figure Studio</h1>
+<p>Make your first annotated gel figure using the practice image. All editing takes place on your computer, in a browser.</p></header>
+<nav><a href="#start">Installation</a><a href="#gel">Import &amp; align</a><a href="#marker">Ladders</a><a href="#edit">Labels &amp; styling</a><a href="#save">Save &amp; exit</a><a href="#faq">Troubleshooting</a></nav>
+<section id="start"><h2>01　Extract the ZIP and start Studio</h2>
+<p>Save the Lab Edition ZIP to a writable folder on your computer. On a Mac, double-click the ZIP in Finder. On Windows, right-click it and select Extract All. Open the extracted folder. Keep all its files together and connect to the internet for the first launch.</p>
+<div class="grid"><div class="os"><h3>macOS</h3><strong>Start_Mac.command</strong><p>Double-click this file. Keep the Terminal window open while editing.</p></div>
+<div class="os"><h3>Windows</h3><strong>Start_Windows.bat</strong><p>Double-click the batch file, shown as Start_Windows if extensions are hidden. Use your regular account.</p></div></div>
+<p>Wait for setup to finish. When the page opens, you can minimize the startup window. If the browser does not open, copy the full address starting with <b>http://127.0.0.1</b> including its port number into your browser.</p>
+<aside><b>Already running?</b> Go to step 02. Double-click the same file next time. A complete installation can start offline.</aside>
+<h3 style="margin-top:22px">If asked to install Python</h3>
+<p>Choose a standard, stable, 64-bit CPython release from 3.11 through 3.14. For a new installation, try 3.14. Avoid preview, embedded and experimental builds.</p>
+<ol><li>On <a href="https://www.python.org/downloads/macos/">Python for macOS</a>, choose the macOS 64-bit universal2 installer. Open the .pkg and follow the prompts. Follow the installer’s instructions for Install Certificates.command if provided.</li>
+<li>On <a href="https://www.python.org/downloads/windows/">Python for Windows</a>, choose Windows installer (64-bit) for typical Intel or AMD computers. Select Add Python to PATH if offered, then Install Now. If using Python Install Manager, install a supported runtime too.</li>
+<li>Close the previous startup window and double-click the launcher again. It creates a private environment inside the extracted folder and installs the required packages automatically.</li></ol></section>
+<section id="gel"><h2>02　Practice with the simulated gel</h2>
+<p>Select English or 简体中文 at the top right. Studio remembers your preference in this browser. Changing the interface language keeps your annotations, selection, zoom and undo history.</p>
+<p>Start with the open <b>SIMULATED</b> project. To practice from scratch, save any work, choose <em>Import Gel Image</em> and open <b>Examples/simulated.png</b>.</p>
+<figure><a href="guide/en-US-editor.png"><img src="guide/en-US-editor.png" alt="Full editor with a simulated gel, toolbar and Properties panel"></a><figcaption>Image tools are at the top. Select objects on the left and adjust their properties on the right. Click any image for a larger view.</figcaption></figure>
+<ol><li>Check orientation. Use the quarter-turn buttons if needed. Open <em>Straighten</em> to compare before and after. If reference lines disagree, check the wells and ladder or draw a two-point reference. Skip if unsure.</li>
+<li>Choose <em>Auto Crop</em> and drag the edges or corners. Keep wells, weak bands and required empty lanes. Check the full area before confirming. Use Crop to select an area manually.</li>
+<li>Review the proposed lanes. Use <em>Auto Detect</em> to start over or <em>Lane Alignment</em> if you know the lane count. Add missing lanes with Lane and drag to adjust. Check every M? and select <em>Confirm Lane Positions</em> after review.</li></ol>
+<aside>Straightening and cropping retain annotations. Full detection replaces the lane list. Once you have entered sample details, use the single-lane assistant for ladder corrections. Scroll to pan, hold Ctrl or ⌘ while scrolling to zoom, or hold Space and drag.</aside></section>
+<section id="marker"><h2>03　Match a DNA ladder to visible bands</h2>
+<p>Open <em>DNA Ladder Library</em> and choose <em>Import JSON</em>. Select a file from your lab, review it and confirm. For practice only, try <b>Examples/Practice.markers.json</b>. For research, enter a verified ladder name, source and descending sizes in bp from the manufacturer’s documentation.</p>
+<ol><li>Select the ladder lane, check that its Lane Type is Marker and choose <em>Detect &amp; Match Bands</em>.</li>
+<li>Drag the Detection ROI edges. Compare the intensity profile with the image. Click a missed band to add a point, drag dots to correct positions and remove false peaks.</li>
+<li>Select the correct ladder. Check only visible sizes or supply at least two known bp anchors. Review each suggested match before confirming. Leave uncertain sizes blank.</li></ol>
+<figure><a href="guide/en-US-marker.png"><img src="guide/en-US-marker.png" alt="Marker Assistant with detection region, intensity profile and band assignments"></a><figcaption>Eight simulated bands. Locate each ladder independently, even when lanes use the same specification.</figcaption></figure></section>
+<section id="edit"><h2>04　Enter sample details and style individual labels</h2>
+<p>Open <em>Lane Table</em>, click the first sample cell and paste columns from Excel. Check the column order and skip the marker row. Give consecutive lanes the same group name to share a bracket. Enter positive integers for expected sizes in bp.</p>
+<figure><a href="guide/en-US-sheet.png"><img src="guide/en-US-sheet.png" alt="Three primer cells selected in the Lane Table"></a><figcaption>Drag across primer cells, choose Color and apply to Selected text only. Use Fill Down to repeat an entry.</figcaption></figure>
+<p>Click a label or bracket to adjust it in Properties. Double-click text to edit its contents. Shift-click similar objects to style them together. Use ⌘/Ctrl + Z to undo.</p>
+<h3>Style Expected and bp separately</h3>
+<p>Double-click Expected, type Expected product size and press Enter. Select a font, size, weight, italic style and color. The margin adjusts to the caption. Select bp to style or hide the unit without changing any band sizes. Recover hidden objects in Layers. Choose Reset to Default in Properties to clear a style override. The SIMULATED notice stays visible.</p>
+<figure><a href="guide/en-US-expected.png"><img src="guide/en-US-expected.png" alt="Expected product size selected in a gold italic typeface"></a><figcaption>Expected sizes come from your entries. They do not measure the observed bands.</figcaption></figure>
+<figure><a href="guide/en-US-unit.png"><img src="guide/en-US-unit.png" alt="The bp heading selected separately in teal"></a><figcaption>Changing the bp heading preserves the caption and marker values.</figcaption></figure></section>
+<section id="save"><h2>05　Save, share and exit</h2>
+<ol><li>Choose <em>Save Project</em> to download a .studio.json file including the original image. Use Open to resume later. Check your browser’s download folder. Keep versioned copies with your experiment.</li>
+<li>Choose <em>Export</em> for PNG, editable SVG or PDF. If prompted, review lane positions, M? and label spacing. Retain the full project for future edits.</li>
+<li>After saving, close the page. Press <b>Ctrl+C</b> in the startup window, including on Mac. On Windows, type Y and press Enter if asked to terminate the batch job. Double-click the same launcher next time.</li></ol>
+<aside>Images and labels stay on your computer. Handle full projects as sensitive lab data. To share the software, send the original ZIP. Keep your working directory private.</aside></section>
+<section><h2>Data protection and compatibility</h2>
+<p>Use single-frame images with one panel and one row of lanes, up to 40 MiB and 32 megapixels. Automated positions are suggestions. Check weak bands, reflections and blank lanes yourself. Keep your originals. Apply rotation and cropping to the whole image only. Keep labels clear of the signal.</p>
+<p>Full Studio projects from v0.1.0–v0.1.3 can be opened. Save a separate copy for v0.1.4 because older versions may reject newer files. Install the same fonts on other computers for consistent typography. Editing an exported SVG does not update the project.</p></section>
+<section id="faq"><h2>Troubleshooting</h2>
+<details open><summary>macOS cannot open the launcher</summary><p>Extract the original ZIP with Finder’s Archive Utility to retain execute permissions. Verify the source before considering <a href="https://support.apple.com/guide/mac-help/mh40616/mac">Apple’s guidance for a single trusted app</a>. Stop and contact your administrator if you see damage or malware warnings. Keep system protections enabled.</p></details>
+<details><summary>Windows blocks startup</summary><p>Extract the whole archive to a short, writable local path. Avoid running inside the ZIP or from a protected folder. Ask your administrator about script restrictions.</p></details>
+<details><summary>Setup or download failed</summary><p>Check that your connection allows pypi.org and files.pythonhosted.org. Double-click again after reconnecting. Initial setup and repairs can require internet access. For details, check .studio/startup.log. On Mac, press ⌘ + Shift + . to show hidden files. Remove personal paths before sharing any diagnostics.</p></details>
+<details><summary>Port busy, repeated launch or missing presets</summary><p>The server uses local port 8765 when possible. Starting twice reopens the existing Studio. If the port is occupied, use the actual address printed at startup. Presets and language preferences are browser and port specific. Back up ladders using DNA Ladder Library → Export JSON, then import them as needed.</p></details>
+<details><summary>Moving to a different computer</summary><p>Save projects first. Extract a fresh ZIP on the destination computer and allow setup to recreate .venv. Damaged environments may be renamed as backups. No account, cloud service or programming tools are required.</p></details>
+<details><summary>Technical requirements and source</summary><p>The launcher accepts standard 64-bit CPython 3.11–3.14. Prebuilt packages must be available for your platform. The launcher has been tested on macOS. Windows hardware testing is pending. Program contains the web and Python sources, plus an optional Quick_Start.ipynb example.</p></details>
+</section><footer>Scientific Figure Studio　/　Lab Edition 0.1.4　 ·　All figures use simulated data. The guide works offline. External help links require internet access.</footer></main></html>

@@ -1,3 +1,4 @@
+import {ui} from './i18n.js'
 import {validateStyles} from './objects.js'
 import {visible,clamp} from './layout.js'
 export const uid=()=>crypto.randomUUID().slice(0,10)
@@ -55,12 +56,12 @@ export function saveProject(d,asset,scene,version){
 }
 export function restore(p,asset,settings){
  const a=p.panels?.[0]
- if(!a||p.panels.length!==1||a.well_rows||p.schema_version!==1)throw Error('仅支持单面板、单排的 schema 1 项目')
- if(a.source.sha256&&a.source.sha256!==asset.meta.sha256)throw Error('原图哈希与项目不一致')
- if(a.image?.levels||a.image?.display==='grayscale'||a.expected?.length||a.groups?.some(g=>g.level>1))throw Error('旧项目包含特殊显示、旧长度字段或多层括号，请用原 CLI 打开')
+ if(!a||p.panels.length!==1||a.well_rows||p.schema_version!==1)throw Error(ui.onlySinglePanelSingleRow)
+ if(a.source.sha256&&a.source.sha256!==asset.meta.sha256)throw Error(ui.imageChecksumDoesNotMatch)
+ if(a.image?.levels||a.image?.display==='grayscale'||a.expected?.length||a.groups?.some(g=>g.level>1))throw Error(ui.useTheLegacyCliFor)
  const d=blank(asset.meta,asset.name)
  if(p.editor){
-   if(Object.hasOwn(p.editor,'__proto__')||!['0.1.0','0.1.1','0.1.2',settings.version].includes(p.studio_version))throw Error('不支持此 Studio 版本')
+   if(Object.hasOwn(p.editor,'__proto__')||!['0.1.0','0.1.1','0.1.2','0.1.3',settings.version].includes(p.studio_version))throw Error(ui.unsupportedStudioVersion)
    Object.assign(d,p.editor)
  }else{
    d.title=a.title||d.title
@@ -78,29 +79,30 @@ export function restore(p,asset,settings){
    })
  }
  d.sim=asset.meta.simulated||p.data_kind==='simulated'||d.sim
- if(!['simulated','experimental'].includes(p.data_kind))throw Error('缺少项目数据类型')
- if(!Number.isFinite(d.size)||d.size<55||d.size>150||d.gap<0||d.gap>12||d.bracket<1||d.bracket>12)throw Error('无效排版参数')
+ if(!['simulated','experimental'].includes(p.data_kind))throw Error(ui.missingProjectDataType)
+ if(!Number.isFinite(d.size)||d.size<55||d.size>150||d.gap<0||d.gap>12||d.bracket<1||d.bracket>12)throw Error(ui.invalidLayoutSettings)
  if(!Object.hasOwn(settings.styles,d.style)||!Array.isArray(d.lanes)||!Array.isArray(d.notes)||!Array.isArray(d.log)||
  !Number.isFinite(d.rotation)||Math.abs(d.rotation)>360||Math.abs(d.rotation*10-Math.round(d.rotation*10))>1e-6||!d.crop.every(Number.isInteger)||
- ![d.size,d.gap,d.bracket].every(Number.isFinite)||!['Arial','Helvetica','DejaVu Sans','Verdana','Times New Roman'].includes(d.font))throw Error('项目的样式或坐标不受支持')
+ ![d.size,d.gap,d.bracket].every(Number.isFinite)||!['Arial','Helvetica','DejaVu Sans','Verdana','Times New Roman'].includes(d.font))throw Error(ui.unsupportedStyleOrCoordinates)
  for(const l of d.lanes)if(l.role==='ladder'&&l.pendingMarker==null)l.pendingMarker=l.label==='M?'
  validate(d)
  return d
 }
 export function validate(d){
+ if(d.expectedTitle!=null&&(typeof d.expectedTitle!=='string'||d.expectedTitle.length>100||/[\r\n]/.test(d.expectedTitle)))throw Error(ui.badHeading)
  validateStyles(d)
- if(d.lanes.length>120||d.notes.length>100)throw Error('标注数量超出单面板范围')
- if(Object.values(d.groupColors||{}).some(c=>!/^#[0-9a-f]{6}$/i.test(c)))throw Error('分组颜色无效')
+ if(d.lanes.length>120||d.notes.length>100)throw Error(ui.tooManyAnnotationsForA)
+ if(Object.values(d.groupColors||{}).some(c=>!/^#[0-9a-f]{6}$/i.test(c)))throw Error(ui.invalidGroupColor)
  const ids=new Set()
- if(d.notes.some(n=>!Number.isFinite(n.x)||!Number.isFinite(n.y)||!Number.isFinite(n.size)||!/^#[0-9a-f]{6}$/i.test(n.color)))throw Error('文字参数无效')
+ if(d.notes.some(n=>!Number.isFinite(n.x)||!Number.isFinite(n.y)||!Number.isFinite(n.size)||!/^#[0-9a-f]{6}$/i.test(n.color)))throw Error(ui.invalidTextProperties)
  for(const l of d.lanes){
-  if((l.y!=null&&!Number.isFinite(l.y))||typeof l.id!=='string'||!l.id||ids.has(l.id)||![l.width,l.x].every(Number.isFinite)||l.width<=0||!Array.isArray(l.ticks))throw Error('请检查泳道 ID 和位置，ID 不能重复')
+  if((l.y!=null&&!Number.isFinite(l.y))||typeof l.id!=='string'||!l.id||ids.has(l.id)||![l.width,l.x].every(Number.isFinite)||l.width<=0||!Array.isArray(l.ticks))throw Error(ui.checkLaneIdsAndPositions)
   ids.add(l.id)
-  if(l.color&&!/^#[0-9a-f]{6}$/i.test(l.color))throw Error('颜色请用 #RRGGBB')
-  if(l.expected_bp&&!/^[1-9]\d*$/.test(l.expected_bp))throw Error('预期值请填正整数或留空')
-  if(!['sample','ladder'].includes(l.role)||l.ticks.length>150)throw Error('请检查 Marker 数量')
+  if(l.color&&!/^#[0-9a-f]{6}$/i.test(l.color))throw Error(ui.useRrggbbForColors)
+  if(l.expected_bp&&!/^[1-9]\d*$/.test(l.expected_bp))throw Error(ui.enterAPositiveIntegerOr)
+  if(!['sample','ladder'].includes(l.role)||l.ticks.length>150)throw Error(ui.checkTheMarkerTickCount)
   if(l.ticks.length){
-    for(const b of l.ticks)if((b.x!=null&&!Number.isFinite(b.x))||!Number.isFinite(b.y)||(b.bp&&!/^[1-9]\d*$/.test(b.bp)))throw Error('请检查 Marker 位置与 bp 数值')
+    for(const b of l.ticks)if((b.x!=null&&!Number.isFinite(b.x))||!Number.isFinite(b.y)||(b.bp&&!/^[1-9]\d*$/.test(b.bp)))throw Error(ui.checkMarkerPositionsAndSizes)
   }
  }
 }
@@ -123,9 +125,9 @@ export function changeKind(l,k){
  l.kind=k
 }
 export function appendRows(d,n){
- if(d.horizontal)throw Error('新增泳道前请将泳道转回竖向')
+ if(d.horizontal)throw Error(ui.rotateLanesUprightBeforeAdding)
  const ls=visible(d),end=d.crop[2],start=ls.at(-1)?.x??d.crop[0]
- if(n+d.lanes.length>120||end-start<n)throw Error('右侧空间不足或超过 120 道，请改用画布补道')
+ if(n+d.lanes.length>120||end-start<n)throw Error(ui.insufficientSpaceOnTheRight)
  const step=(end-start)/(n+1)
  for(let i=1;i<=n;i++)d.lanes.push(lane(start+i*step,'',Math.max(1,step*.68)))
  d.reviewed=false

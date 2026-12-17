@@ -175,3 +175,15 @@ credentials*
 !/docs/palette.png
 !/docs/colored.png
 !/docs/marker.png
+
+# Lab Edition guides, captured from the built-in simulated project
+!/docs/guide/en-US-editor.png
+!/docs/guide/en-US-marker.png
+!/docs/guide/en-US-sheet.png
+!/docs/guide/en-US-expected.png
+!/docs/guide/en-US-unit.png
+!/docs/guide/zh-CN-editor.png
+!/docs/guide/zh-CN-marker.png
+!/docs/guide/zh-CN-sheet.png
+!/docs/guide/zh-CN-expected.png
+!/docs/guide/zh-CN-unit.png

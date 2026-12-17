@@ -13,10 +13,6 @@ export function layout(d,t){
  const columns=[[],[]]
  for(const l of ls)if(l.role==='ladder'&&l.ticks.length)columns[+(l.x>=(x0+x1)/2)].push(l)
  columns[1].reverse()
- const extra=columns.map(c=>Math.max(0,c.length-1)*46)
- const W=horizontal?680:524+extra[0]+extra[1],L=horizontal?200:46+extra[0],R=horizontal?W-16:W-extra[1]-(columns[1].length?46:17)
- const scale=Math.min((R-L)/(x1-x0),1150/(y1-y0)),iw=(x1-x0)*scale,ih=(y1-y0)*scale
- const X=x=>L+(x-x0)*scale
  const size=d.size/100,head=t.type_pt.lane*size,meta=t.type_pt.metadata*size
  const pad=t.padding_pt+4
  function object(kind,id,key,defaults,ink){
@@ -31,14 +27,52 @@ export function layout(d,t){
   {size:pt,fill,bold,italic:false,align,font:d.font,hidden:false},ink)
  const stroke=(kind,id,key,fill,ink)=>object(kind,id,key,
   {lw:t.line_pt,fill,hidden:false,dash:'solid',height:d.bracket,gap:kind==='guide'?3:4},ink)
+ // Reserve label space outside the image. Never move individual bands.
+ function measure(style,value){
+  const {font,bold,italic,size}=style
+  ctx.font=(italic?'italic ':'')+(bold?'bold ':'')+size+'px "'+font+'"'
+  return ctx.measureText(String(value)).width
+ }
+ const heading=d.expectedTitle||'Expected'
+ const expected=!horizontal&&ls.some(l=>l.role!=='ladder'&&l.expected_bp)
+  ?label('expectedTitle','','expectedTitle',meta*.94,t.secondary,false,null,'right'):null
+ const units=new Map()
+ const tick=t.type_pt.tick*size
+ const available=o=>o&&!o.style.hidden
+ const fitWidth=(obj,value)=>available(obj)?Math.ceil(measure(obj.style,value)*1.12+6):0
+ const sides=columns.map((col,side)=>col.map(l=>{
+  const show=!horizontal&&l.ticks.some(b=>(b.x??l.x)>=x0&&(b.x??l.x)<x1&&b.y>=y0&&b.y<y1)
+  if(!show)return 46
+  const value=col.length>1?'#'+(ls.indexOf(l)+1)+' bp':'bp'
+  const obj=label('unit',l.id,'unit:'+l.id,tick,t.text,true,null,side?'left':'right')
+  units.set(l,{obj,value})
+  return Math.max(46,fitWidth(obj,value)+8)
+ }))
+ const total=widths=>widths.reduce((a,b)=>a+b,0)
+ const base=[46,columns[1].length?46:17]
+ const gutter=[Math.max(46,total(sides[0]),fitWidth(expected,heading)+8),Math.max(base[1],total(sides[1]))]
+ // Respect the core's page width limit. Scale only oversized label allocations.
+ const budget=819-524,excess=gutter[0]+gutter[1]-base[0]-base[1]
+ if(excess>budget){
+  const room=Math.max(0,budget-columns.reduce((n,c)=>n+46*Math.max(0,c.length-1),0))
+  const growth=gutter.map((w,i)=>w-Math.max(base[i],46*columns[i].length))
+  const ratio=Math.min(1,room/Math.max(1,total(growth)))
+  sides.forEach((widths,i)=>{
+   gutter[i]-=growth[i]*(1-ratio)
+   widths.forEach((width,k)=>widths[k]=46+(width-46)*ratio)
+  })
+ }
+ const L=horizontal?200:gutter[0],R=horizontal?664:L+524-total(base)
+ const W=horizontal?680:R+gutter[1]
+ const scale=Math.min((R-L)/(x1-x0),1150/(y1-y0)),iw=(x1-x0)*scale,ih=(y1-y0)*scale
+ const X=x=>L+(x-x0)*scale
  function text(role,obj,x,y,value,limit,cap=70){
   if(!value||obj.style.hidden)return
   const {font,bold=false,italic=false,fill,align,size}=obj.style
-  ctx.font=(italic?'italic ':'')+(bold?'bold ':'')+size+'px "'+font+'"'
-  const length=ctx.measureText(String(value)).width
+  const length=measure(obj.style,value)
   const actual=Math.max(1,Math.min(cap,size,size*Math.max(1,limit)/Math.max(1,length*1.04)))
-  if(actual<4)warnings.add('标签过密，请缩短文字或分开相邻泳道')
-  if(actual+.2<size&&d.objectStyles?.[obj.id]?.size)warnings.add('个别字号已缩小以适应可用宽度')
+  if(actual<4)warnings.add('labelsAreTooCrowdedShorten')
+  if(actual+.2<size&&d.objectStyles?.[obj.id]?.size)warnings.add('someTextWasReducedTo')
   const width=Math.min(limit,length*actual/size)
   x=clamp(x+(align==='left'?-limit/2:align==='right'?limit/2:0),0,W)
   const item={role,key:obj.key,oid:obj.id,x,y,text:String(value),size:actual,fill,bold,italic,font,align}
@@ -101,13 +135,15 @@ export function layout(d,t){
  let cursor=top+(groups.length&&!horizontal?gh+gb+5:0)
  const rows={}
  for(const k of fields){
-  const h=max(positions,p=>height(p.header[k]))
+  let h=max(positions,p=>height(p.header[k]))
+  if(h&&k==='expected_bp')h=Math.max(h,height(expected))
   if(h){rows[k]=cursor+h/2;cursor+=h+d.gap}
  }
  const by=cursor-d.gap
- const T=horizontal?top+48:by+max(positions,p=>extent(p.bracket.style))+9,H=T+ih+pad
+ const unitHeight=max([...units.values()],u=>height(u.obj))
+ const T=horizontal?top+48:by+max(positions,p=>extent(p.bracket.style))+9+unitHeight,H=T+ih+pad
  const Y=y=>T+(y-y0)*scale
- if(!horizontal&&rows.expected_bp)text('headers',{key:'',style:{size:meta*.94,font:d.font,align:'right',fill:t.secondary}},L-23,rows.expected_bp,'Expected',36)
+ if(expected&&rows.expected_bp)text('headers',expected,L/2,rows.expected_bp,heading,L-12)
  for(const g of groups){
   const a=positions[g.start],b=positions[g.end]
   const p=a.coord-a.half,q=b.coord+b.half
@@ -135,14 +171,16 @@ export function layout(d,t){
   if(horizontal)bracket(bar,T+coord-half,T+coord+half,L-4-extent(bar.style),true)
   else bracket(bar,cx-half,cx+half,by)
   if(l.role!=='ladder'||!l.ticks.length)return
-  const left=cx<L+iw/2,dir=left?-1:1,col=columns[+!left],edge=(left?L:L+iw)+dir*46*col.indexOf(l)
+  const left=cx<L+iw/2,dir=left?-1:1,col=columns[+!left],column=col.indexOf(l)
+  const widths=sides[+!left],edge=(left?L:L+iw)+dir*total(widths.slice(0,column))
   const ticks=l.ticks.filter(b=>(b.x??l.x)>=x0&&(b.x??l.x)<x1&&b.y>=y0&&b.y<y1)
   const at=b=>horizontal?X(b.x??l.x):Y(b.y)
   ticks.sort((a,b)=>at(a)-at(b))
   if(!ticks.length)return
-  const tick=t.type_pt.tick*size
-  if(!horizontal)text('marker',{key:'',style:{size:tick,font:d.font,align:left?'right':'left',fill:t.text,bold:true}},
-    edge+dir*23,T-6,col.length>1?'#'+(i+1)+' bp':'bp',28)
+  if(!horizontal){
+   const {obj,value}=units.get(l)
+   text('marker',obj,edge+dir*widths[column]/2,T-7-unitHeight/2,value,widths[column]-12)
+  }
   ticks.forEach((b,j)=>{
     const x=X(b.x??l.x),y=Y(b.y),k='b'+b.id
     const gap=Math.min(j?at(b)-at(ticks[j-1]):Infinity,j+1<ticks.length?at(ticks[j+1])-at(b):Infinity)

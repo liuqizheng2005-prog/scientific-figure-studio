@@ -4,7 +4,7 @@ const dir=process.argv[2]
 const temp=k=>path.join(dir,k)
 ;(async()=>{
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge'})
- const p=await browser.newPage({viewport:{width:1440,height:950}})
+ const p=await browser.newPage({locale:process.env.STUDIO_LOCALE||'zh-CN',viewport:{width:1440,height:950}})
  const $=s=>p.locator(s).first(),click=k=>$('[data-do="'+k+'"]').click()
  const posts=[],errors=[]
  p.on('pageerror',e=>{errors.push(e.message);console.error(e)})
@@ -133,7 +133,7 @@ const temp=k=>path.join(dir,k)
    for(const [j,t] of l.ticks.entries())check(t.y,orig.editor.lanes[i].ticks[j].y,.001)
   }
   await click('crop');await drag(await pos(.13,.15),await pos(.96,.93));await done()
-  assert.match(await $('#props').textContent(),/范围外/)
+  assert.match(await $('#props').textContent(),/范围外|outside the crop/)
   await rotate(3);await click('uncrop');await done()
   await save('save','transformed.json')
   const final=read('transformed.json');assertPreserved(final)

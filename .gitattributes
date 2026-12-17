@@ -1,0 +1,2 @@
+lab/Start_Mac.command text eol=lf
+lab/Start_Windows.bat text eol=crlf

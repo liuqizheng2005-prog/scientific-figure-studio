@@ -5,43 +5,44 @@
 <body>
 <header>
  <div class="brand"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#6155da"/><path d="M9 10h9m5 0h4M9 16h5m5 0h8M9 22h10m5 0h3M9 27h4m5 0h9" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>Scientific Figure Studio</div>
- <i></i><input id="name" maxlength="64" aria-label="项目名称" value="PCR Product"><span id="kind"></span>
+ <i></i><input id="name" maxlength="64" data-i18n-aria-label="projectName" value="PCR Product"><span id="kind"></span>
  <div class="spacer"></div>
- <button data-do="new" data-icon="plus">新建</button><button data-do="open" data-icon="open">打开</button><button data-do="save" data-icon="save">保存项目</button>
- <button data-do="export" class="primary" data-icon="download">导出 <span class="chev">⌄</span></button>
+ <select id="language" aria-label="Language / 语言"><option value="en-US">English</option><option value="zh-CN">简体中文</option></select>
+ <button data-do="new" data-icon="plus"><span data-msg="new"></span></button><button data-do="open" data-icon="open"><span data-msg="open"></span></button><button data-do="save" data-icon="save"><span data-msg="saveProject"></span></button>
+ <button data-do="export" class="primary" data-icon="download"><span data-msg="export"></span><span class="chev">⌄</span></button>
 </header>
 <nav>
- <button data-do="import" data-icon="upload" class="outline">导入胶图</button>
- <button data-do="detect" data-icon="scan" class="accent">自动识别</button><i></i>
- <button data-do="undo" title="撤销 ⌘Z" data-icon="undo"></button><button data-do="redo" title="重做 ⇧⌘Z" data-icon="redo"></button><i></i>
- <button data-do="ccw" data-icon="ccw" title="逆时针旋转"></button><button data-do="cw" data-icon="cw" title="顺时针旋转"></button>
- <button data-do="straighten" title="Straighten · 旋转、参考线与对齐网格">图像校正</button><button data-do="edge" title="Auto Crop · 调整后再应用">自动裁剪</button><button data-do="crop" data-icon="crop">裁剪</button><button data-do="reset" title="恢复原图方向及范围" data-icon="image">原图</button><i></i>
- <button data-do="locate">泳道定位</button><button data-do="library">规格库</button><button data-do="table" data-icon="table">泳道表</button>
- <button data-do="presets" data-icon="box">实验预设</button>
- <div class="spacer"></div><button data-do="guides" data-icon="guides" title="切换辅助线">辅助线</button>
- <button data-do="help" data-icon="help" title="操作帮助"></button>
+ <button data-do="import" data-icon="upload" class="outline"><span data-msg="importGelImage"></span></button>
+ <button data-do="detect" data-icon="scan" class="accent"><span data-msg="autoDetect"></span></button><i></i>
+ <button data-do="undo" data-i18n-title="undoCtrlZ" data-icon="undo"></button><button data-do="redo" data-i18n-title="redoCtrlZ" data-icon="redo"></button><i></i>
+ <button data-do="ccw" data-icon="ccw" data-i18n-title="rotateCounterclockwise"></button><button data-do="cw" data-icon="cw" data-i18n-title="rotateClockwise"></button>
+ <button data-do="straighten" data-i18n-title="straightenWithAGridOr"><span data-msg="straighten"></span></button><button data-do="edge" data-i18n-title="reviewTheSuggestedCropBefore"><span data-msg="autoCrop"></span></button><button data-do="crop" data-icon="crop"><span data-msg="crop"></span></button><button data-do="reset" data-i18n-title="restoreOriginalOrientationAndBounds" data-icon="image"><span data-msg="originalImage"></span></button><i></i>
+ <button data-do="locate"><span data-msg="laneAlignment"></span></button><button data-do="library"><span data-msg="dnaLadderLibrary"></span></button><button data-do="table" data-icon="table"><span data-msg="laneTable"></span></button>
+ <button data-do="presets" data-icon="box"><span data-msg="experimentPresets"></span></button>
+ <div class="spacer"></div><button data-do="guides" data-icon="guides" data-i18n-title="toggleAlignmentGuides"><span data-msg="guides"></span></button>
+ <button data-do="help" data-icon="help" data-i18n-title="helpAndShortcuts"></button>
 </nav>
 <main>
  <aside id="tools"></aside>
  <section id="stage">
-  <div class="crumb"><span class="local"></span><b>Gel Editor</b><span>/</span><span id="filename"></span></div>
-  <div id="board"><svg id="paper" xmlns="http://www.w3.org/2000/svg" aria-label="胶图画布"><rect id="bg"/><image id="photo" preserveAspectRatio="none"/><g id="art"></g><g id="ui"></g></svg></div>
+  <div class="crumb"><span class="local"></span><b data-msg="editorName"></b><span>/</span><span id="filename"></span></div>
+  <div id="board"><svg id="paper" xmlns="http://www.w3.org/2000/svg" data-i18n-aria-label="gelCanvas"><rect id="bg"/><image id="photo" preserveAspectRatio="none"/><g id="art"></g><g id="ui"></g></svg></div>
   <div id="notice" hidden></div>
-  <div id="zoom"><button data-do="minus" data-icon="minus" title="缩小"></button><button data-do="fit" id="percent" title="适应窗口"></button><button data-do="plus" data-icon="plus" title="放大"></button><i></i><button data-do="fit" data-icon="fit" title="适应窗口"></button><button data-do="width">适应宽度</button></div>
-  <div id="drop" hidden>松开以导入胶图</div>
+  <div id="zoom"><button data-do="minus" data-icon="minus" data-i18n-title="zoomOut"></button><button data-do="fit" id="percent" data-i18n-title="fitToWindow"></button><button data-do="plus" data-icon="plus" data-i18n-title="zoomIn"></button><i></i><button data-do="fit" data-icon="fit" data-i18n-title="fitToWindow"></button><button data-do="width"><span data-msg="fitWidth"></span></button></div>
+  <div id="drop" hidden><span data-msg="dropToImportTheGel"></span></div>
  </section>
- <aside id="side"><div id="tabs"><button data-do="properties" class="active">属性</button><button data-do="layers">图层</button></div>
+ <aside id="side"><div id="tabs"><button data-do="properties" class="active"><span data-msg="properties"></span></button><button data-do="layers"><span data-msg="layers"></span></button></div>
  <div id="props"></div></aside>
  <section id="dock" hidden>
-  <div id="grip" title="拖动调整高度"></div>
+  <div id="grip" data-i18n-title="dragToResize"></div>
   <div class="sheetbar">
-   <button id="fold">▾　泳道表</button><small id="rangeInfo"></small><i></i>
-   <button id="insertLane">＋ 泳道</button><button id="copyAbove">复制上行</button><button id="fillDown">向下填充</button>
-   <button id="paint">●　配色</button><button id="removeRows" class="danger">删除标注</button>
-   <div class="spacer"></div><label><input id="extras" type="checkbox">条件与重复</label>
-   <button id="closeDock" title="关闭泳道表">✕</button>
+   <button id="fold"><span data-msg="laneTableAlt"></span></button><small id="rangeInfo"></small><i></i>
+   <button id="insertLane"><span data-msg="lane"></span></button><button id="copyAbove"><span data-msg="copyRowAbove"></span></button><button id="fillDown"><span data-msg="fillDown"></span></button>
+   <button id="paint"><span data-msg="color"></span></button><button id="removeRows" class="danger"><span data-msg="deleteAnnotation"></span></button>
+   <div class="spacer"></div><label><input id="extras" type="checkbox"><span data-msg="conditionsReplicates"></span></label>
+   <button id="closeDock" data-i18n-title="closeLaneTable">✕</button>
   </div>
-  <div id="gridWrap" tabindex="0" aria-label="泳道表，双击编辑，拖动多选"><table id="sheet"></table></div>
+  <div id="gridWrap" tabindex="0" data-i18n-aria-label="laneTableDoubleClickTo"><table id="sheet"></table></div>
  </section>
 </main>
 <section id="palette" hidden></section>
